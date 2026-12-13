@@ -12,8 +12,12 @@ const TurnResponseSchema = z.object({
   ),
 });
 
+export const STUN_ONLY_ICE_SERVERS: IceServer[] = [
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+
 export async function generateIceServers(env: TurnEnv): Promise<IceServer[]> {
-  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [];
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return STUN_ONLY_ICE_SERVERS;
 
   const response = await fetch(
     `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(env.TURN_KEY_ID)}/credentials/generate-ice-servers`,

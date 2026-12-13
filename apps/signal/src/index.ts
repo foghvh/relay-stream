@@ -14,7 +14,7 @@ import {
 import { Room } from './room';
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
-const CreateRoomSchema = z.object({ pin: z.string().min(1).max(128) });
+const CreateRoomSchema = z.object({ pin: z.string().min(8).max(128) });
 const MAX_REQUEST_BYTES = 4_096;
 const ROOM_TTL_MS = 8 * 60 * 60 * 1_000;
 

@@ -17,6 +17,7 @@ export const copy = {
     description: 'Use the host PIN set for this Relay room.',
     pinLabel: 'Host PIN',
     pinPlaceholder: 'Enter PIN',
+    pinHint: 'Use at least 8 characters.',
     remember: 'Remember on this device',
     continue: 'Continue',
   },
@@ -36,12 +37,16 @@ export const copy = {
     setupEyebrow: 'ROOM READY',
     roomReady: 'Invite your friends.',
     copyCode: 'Copy code',
+    copyInvite: 'Copy invite link',
     copied: 'Room code copied.',
+    inviteCopied: 'Invite link copied.',
     connected: 'Signaling connected',
     reconnecting: 'Reconnecting to room…',
     privateMode: 'Private connection (hide IP addresses)',
-    privateHint: 'Media uses a relay when TURN credentials are configured.',
-    turnNeeded: 'Add the Cloudflare TURN key to enable private media relay.',
+    privateHint:
+      'Private mode routes media through TURN and hides peer IP addresses.',
+    turnNeeded:
+      'TURN is not configured. Turn off Private mode to try a free Direct connection using STUN.',
     askFirst: 'Ask before viewers join',
     quality: 'Stream quality',
     qualityPresets: {
@@ -90,8 +95,8 @@ export const copy = {
     refresh: 'Refresh stream',
     fullscreen: 'Toggle full screen',
     leave: 'Leave room',
-    privateConnected: 'Private relay is available.',
-    directFallback: 'Waiting for a relay stream.',
+    privateConnected: 'Private TURN relay is available.',
+    directFallback: 'Private mode is on, but TURN credentials are unavailable.',
     directConnected: 'Direct connection requested.',
   },
   errors: {

@@ -6,6 +6,9 @@
 - [ ] Confirm whether Rave embeds the page in an iframe.
 - [ ] Complete the end-to-end screen share and room controls after signaling and WebRTC are implemented.
 - [x] Playwright checks keep one `#stage` video mounted and cover Host/Watch navigation.
+- [ ] Verify invite links with `?code=ABC234` and the legacy bare form `?=ABC234` open and join the room automatically.
+- [x] Host can copy a direct invite link; decorative R/lock/link badges were removed from the entry screens.
+- [x] Direct mode can use Cloudflare's free STUN server when TURN secrets are unavailable; Private mode stays unavailable until TURN credentials exist.
 
 ## Signaling Worker
 

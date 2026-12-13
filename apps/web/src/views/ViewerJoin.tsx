@@ -1,4 +1,4 @@
-import { ArrowLeft, Link2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { copy } from '../copy/en';
 
@@ -25,9 +25,6 @@ export function ViewerJoin({ onBack }: ViewerJoinProps) {
       <button className="back-button" type="button" onClick={onBack}>
         <ArrowLeft aria-hidden="true" size={17} /> {copy.common.back}
       </button>
-      <div className="form-icon" aria-hidden="true">
-        <Link2 size={21} strokeWidth={1.7} />
-      </div>
       <p className="eyebrow">{copy.viewerJoin.eyebrow}</p>
       <h1 id="viewer-title">{copy.viewerJoin.title}</h1>
       <p className="panel-description">{copy.viewerJoin.description}</p>

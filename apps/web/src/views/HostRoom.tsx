@@ -8,6 +8,7 @@ import { ArrowLeft, Copy, LockKeyhole, MonitorUp, Square } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { appConfig } from '../config/app.config';
 import { copy } from '../copy/en';
+import { hasTurnServer } from '../rtc/ice';
 import { RtcHost } from '../rtc/RtcHost';
 import { SignalClient, SignalError } from '../signal/client';
 
@@ -64,6 +65,7 @@ export function HostRoom({
   const [hasAudio, setHasAudio] = useState(true);
   const [guests, setGuests] = useState<Guest[]>([]);
   const [iceServers, setIceServers] = useState<IceServer[]>([]);
+  const turnAvailable = hasTurnServer(iceServers);
   const signalRef = useRef<SignalClient | null>(null);
   const rtcRef = useRef<RtcHost | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -317,15 +319,19 @@ export function HostRoom({
     setStatus(copy.hostRoom.copied);
   }
 
+  async function copyInvite() {
+    const invite = new URL('/', window.location.origin);
+    invite.searchParams.set('code', code);
+    await navigator.clipboard.writeText(invite.href);
+    setStatus(copy.hostRoom.inviteCopied);
+  }
+
   if (screen === 'gate') {
     return (
       <section className="panel form-panel" aria-labelledby="host-title">
         <button className="back-button" type="button" onClick={onBack}>
           <ArrowLeft aria-hidden="true" size={17} /> {copy.common.back}
         </button>
-        <div className="form-icon" aria-hidden="true">
-          <LockKeyhole size={21} strokeWidth={1.7} />
-        </div>
         <p className="eyebrow">{copy.hostGate.eyebrow}</p>
         <h1 id="host-title">{copy.hostGate.title}</h1>
         <p className="panel-description">{copy.hostGate.description}</p>
@@ -340,10 +346,13 @@ export function HostRoom({
             name="pin"
             placeholder={copy.hostGate.pinPlaceholder}
             type="password"
+            minLength={8}
+            maxLength={128}
             value={pin}
             onChange={(event) => setPin(event.target.value)}
             required
           />
+          <p className="field-hint">{copy.hostGate.pinHint}</p>
           <label className="check-row">
             <input
               checked={remember}
@@ -359,7 +368,7 @@ export function HostRoom({
           )}
           <button
             className="submit-button"
-            disabled={busy || !pin}
+            disabled={busy || pin.length < 8}
             type="submit"
           >
             {busy ? copy.hostRoom.creating : copy.hostGate.continue}
@@ -395,6 +404,13 @@ export function HostRoom({
         >
           <Copy size={16} /> {copy.hostRoom.copyCode}
         </button>
+        <button
+          className="secondary-button"
+          type="button"
+          onClick={() => void copyInvite()}
+        >
+          <Copy size={16} /> {copy.hostRoom.copyInvite}
+        </button>
         <p className="connection-status">
           {connected ? copy.hostRoom.connected : copy.hostRoom.reconnecting}
         </p>
@@ -408,7 +424,7 @@ export function HostRoom({
             <span>{copy.hostRoom.privateMode}</span>
           </label>
           <p className="field-hint">
-            {privateMode && iceServers.length === 0
+            {privateMode && !turnAvailable
               ? copy.hostRoom.turnNeeded
               : copy.hostRoom.privateHint}
           </p>
@@ -460,7 +476,7 @@ export function HostRoom({
         )}
         <button
           className="submit-button"
-          disabled={privateMode && iceServers.length === 0}
+          disabled={privateMode && !turnAvailable}
           type="button"
           onClick={() => void shareScreen()}
         >

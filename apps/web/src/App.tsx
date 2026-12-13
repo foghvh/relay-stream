@@ -1,6 +1,7 @@
 import { type SyntheticEvent, useRef, useState } from 'react';
 import './App.css';
 import { copy } from './copy/en';
+import { roomCodeFromSearch } from './signal/room-invite';
 import { Home } from './views/Home';
 import { HostRoom } from './views/HostRoom';
 import { ViewerRoom } from './views/ViewerRoom';
@@ -8,7 +9,10 @@ import { ViewerRoom } from './views/ViewerRoom';
 type Screen = 'home' | 'host' | 'viewer';
 
 function App() {
-  const [screen, setScreen] = useState<Screen>('home');
+  const initialRoomCode = roomCodeFromSearch(window.location.search);
+  const [screen, setScreen] = useState<Screen>(() =>
+    initialRoomCode ? 'viewer' : 'home',
+  );
   const [stageMode, setStageMode] = useState<'background' | 'host' | 'viewer'>(
     'background',
   );
@@ -72,6 +76,7 @@ function App() {
               onBack={() => setScreen('home')}
               onStageModeChange={setStageMode}
               stageRef={stageRef}
+              initialRoomCode={initialRoomCode}
             />
           )}
         </div>

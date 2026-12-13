@@ -23,7 +23,7 @@ npm exec --workspace @relay/signal -- wrangler dev --var "ALLOWED_ORIGINS:http:/
 
 ## Local secrets
 
-Copy `apps/signal/.dev.vars.example` to `apps/signal/.dev.vars` and fill it locally. Keep `.dev.vars` out of Git. Use a strong Host PIN and Cloudflare Realtime TURN key values; never paste them into chat or source files.
+Copy `apps/signal/.dev.vars.example` to `apps/signal/.dev.vars` and fill it locally. Keep `.dev.vars` out of Git. Set a Host PIN of at least 8 characters. TURN keys are optional: without them, use Direct mode with Cloudflare STUN; Private mode requires TURN. Never paste secrets into chat or source files.
 
 ## Cloudflare Worker deployment
 
@@ -34,7 +34,7 @@ npm exec --workspace @relay/signal -- wrangler login
 npm exec --workspace @relay/signal -- wrangler whoami
 ```
 
-Enter secrets using Wrangler's interactive prompt, without putting values in command arguments:
+Enter the Host PIN using Wrangler's interactive prompt. The TURN commands are optional and only needed for Private mode. Do not put secret values in command arguments:
 
 ```powershell
 npm exec --workspace @relay/signal -- wrangler secret put HOST_PIN

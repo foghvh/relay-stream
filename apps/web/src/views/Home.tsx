@@ -10,9 +10,6 @@ type HomeProps = {
 export function Home({ onHost, onWatch }: HomeProps) {
   return (
     <section className="panel home-panel" aria-labelledby="home-title">
-      <div className="brand-mark" aria-hidden="true">
-        R
-      </div>
       <p className="eyebrow">{appConfig.appName}</p>
       <h1 id="home-title">{copy.home.title}</h1>
       <p className="panel-description">{copy.home.description}</p>

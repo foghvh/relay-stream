@@ -1,4 +1,4 @@
-import { ArrowLeft, LockKeyhole } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
 import { copy } from '../copy/en';
 
@@ -14,9 +14,6 @@ export function HostGate({ onBack }: HostGateProps) {
       <button className="back-button" type="button" onClick={onBack}>
         <ArrowLeft aria-hidden="true" size={17} /> {copy.common.back}
       </button>
-      <div className="form-icon" aria-hidden="true">
-        <LockKeyhole size={21} strokeWidth={1.7} />
-      </div>
       <p className="eyebrow">{copy.hostGate.eyebrow}</p>
       <h1 id="host-title">{copy.hostGate.title}</h1>
       <p className="panel-description">{copy.hostGate.description}</p>
@@ -34,7 +31,10 @@ export function HostGate({ onBack }: HostGateProps) {
           name="pin"
           placeholder={copy.hostGate.pinPlaceholder}
           type="password"
+          minLength={8}
+          maxLength={128}
         />
+        <p className="field-hint">{copy.hostGate.pinHint}</p>
         <label className="check-row">
           <input
             checked={remember}

@@ -16,7 +16,7 @@ import {
   sha256Hex,
   timingSafeTextEqual,
 } from './limits';
-import { generateIceServers } from './turn';
+import { generateIceServers, STUN_ONLY_ICE_SERVERS } from './turn';
 
 const ROOM_KEY = 'room';
 const HOST_GRACE_MS = 2 * 60 * 1_000;
@@ -256,7 +256,7 @@ export class Room extends DurableObject<TurnEnv> {
       try {
         iceServers = await generateIceServers(this.env);
       } catch {
-        iceServers = [];
+        iceServers = STUN_ONLY_ICE_SERVERS;
       }
       this.send(socket, {
         v: PROTOCOL_VERSION,
@@ -344,7 +344,7 @@ export class Room extends DurableObject<TurnEnv> {
     try {
       iceServers = await generateIceServers(this.env);
     } catch {
-      iceServers = [];
+      iceServers = STUN_ONLY_ICE_SERVERS;
     }
     this.send(socket, {
       v: PROTOCOL_VERSION,

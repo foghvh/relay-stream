@@ -9,6 +9,7 @@ import { ArrowLeft, Expand, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appConfig } from '../config/app.config';
 import { copy } from '../copy/en';
+import { hasTurnServer } from '../rtc/ice';
 import { RtcViewer } from '../rtc/RtcViewer';
 import { SignalClient, SignalError } from '../signal/client';
 
@@ -16,6 +17,7 @@ type ViewerRoomProps = {
   onBack: () => void;
   stageRef: { current: HTMLVideoElement | null };
   onStageModeChange: (mode: 'background' | 'host' | 'viewer') => void;
+  initialRoomCode?: string | null;
 };
 
 type RoomStage = 'join' | 'waiting' | 'watch';
@@ -24,6 +26,7 @@ export function ViewerRoom({
   onBack,
   stageRef,
   onStageModeChange,
+  initialRoomCode,
 }: ViewerRoomProps) {
   const [stage, setStage] = useState<RoomStage>('join');
   const [code, setCode] = useState('');
@@ -40,6 +43,10 @@ export function ViewerRoom({
   const signalRef = useRef<SignalClient | null>(null);
   const rtcRef = useRef<RtcViewer | null>(null);
   const roomCodeRef = useRef('');
+  const inviteJoinedRef = useRef(false);
+  const joinRoomRef = useRef<
+    ((roomCode: string, viewerName: string) => Promise<void>) | null
+  >(null);
   const roomContainerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -161,6 +168,15 @@ export function ViewerRoom({
     }
   }
 
+  joinRoomRef.current = joinRoom;
+
+  useEffect(() => {
+    if (!initialRoomCode || inviteJoinedRef.current) return;
+    inviteJoinedRef.current = true;
+    setCode(initialRoomCode);
+    void joinRoomRef.current?.(initialRoomCode, name);
+  }, [initialRoomCode, name]);
+
   useEffect(
     () => () => {
       signalRef.current?.close();
@@ -236,9 +252,6 @@ export function ViewerRoom({
         <button className="back-button" type="button" onClick={onBack}>
           <ArrowLeft aria-hidden="true" size={17} /> {copy.common.back}
         </button>
-        <div className="form-icon" aria-hidden="true">
-          <RefreshCw size={20} />
-        </div>
         <p className="eyebrow">{copy.viewerJoin.eyebrow}</p>
         <h1 id="viewer-title">{copy.viewerJoin.title}</h1>
         <p className="panel-description">{copy.viewerJoin.description}</p>
@@ -370,7 +383,7 @@ export function ViewerRoom({
       )}
       <span className="sr-only">
         {privateMode
-          ? iceServers.length
+          ? hasTurnServer(iceServers)
             ? copy.viewerRoom.privateConnected
             : copy.viewerRoom.directFallback
           : copy.viewerRoom.directConnected}

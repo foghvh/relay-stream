@@ -93,21 +93,6 @@ button {
   width: min(100%, 520px);
   padding: clamp(28px, 6vw, 48px);
 }
-.brand-mark,
-.form-icon {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: calc(var(--radius) - 0.25rem);
-  background: var(--surface-2);
-}
-.brand-mark {
-  margin-bottom: var(--space-6);
-  font-size: 1.1rem;
-  font-weight: 700;
-}
 .eyebrow {
   margin: 0 0 var(--space-2);
   color: var(--text-muted);
@@ -211,9 +196,6 @@ h1 {
 }
 .back-button:hover {
   color: var(--text);
-}
-.form-icon {
-  margin-bottom: var(--space-5);
 }
 .stacked-form {
   display: grid;

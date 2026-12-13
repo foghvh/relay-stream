@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects Relay and recognizes its test media as eligible. The signaling Worker is deployed, and the initial host/viewer WebRTC flows, reconnect handling, room controls, and per-viewer quality settings are implemented. Automated checks pass. Room creation waits for private Cloudflare secrets. Real two-viewer playback in Rave and the remaining product phases are not complete.
+Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects Relay and recognizes its test media as eligible. The signaling Worker is deployed, and the initial host/viewer WebRTC flows, room invite links, reconnect handling, room controls, and per-viewer quality settings are implemented. Host PINs require at least 8 characters. Direct mode uses free Cloudflare STUN without TURN credentials; Private mode still requires TURN. Room creation waits for the Host PIN secret. Real two-viewer playback in Rave and the remaining product phases are not complete.
 
 ## Environment and repository
 
@@ -19,7 +19,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Wrangler browser login: complete; `wrangler whoami` confirms an account (step B)
 - Worker deployed: `https://relay-signal.pepeignacio105.workers.dev`; health endpoint verified `{ "ok": true }`.
 - Latest Worker version: `61c60ee8-89a6-46dc-aa76-57e1a50b5517`; public `/api/health` returns `{ "ok": true }`.
-- Room creation safely remains disabled until `HOST_PIN` is configured; TURN credentials are also not configured yet.
+- Room creation safely remains disabled until `HOST_PIN` is configured; TURN credentials are also not configured yet. The Worker now returns free Cloudflare STUN for Direct mode; Private mode remains disabled until TURN credentials are configured.
 
 ## Installed direct dependencies (exact versions)
 
@@ -53,6 +53,8 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Rave discovery gate passed. Playback control behavior and the second participant still need manual confirmation.
 - Added host room creation, room code, screen capture, share controls, viewer join/reconnect token handling, Rave video stream attachment, and the initial WebRTC offer/answer/ICE pipeline. Production builds default to the deployed Worker URL; `VITE_SIGNAL_URL` can override it.
 - Added four host quality presets (Smooth, Balanced, Sharp, Text), a configurable 1–6 viewer room limit, viewer data-saver encoding, source replacement, and ICE restart recovery for interrupted peer connections.
+- Removed decorative R, lock, and link badges from the home and entry screens. Added one-click invite links that open a room from `?code=ABC234` or the bare query form `?=ABC234`.
+- Added an 8-character minimum Host PIN in the host form and Worker request validation. When TURN keys are absent, the Worker supplies Cloudflare's free STUN server so the host can deliberately switch to Direct mode.
 
 ## Verification completed
 
@@ -70,7 +72,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Worker integration coverage now verifies kick and kicked-token rejection, plus heartbeat timeout cleanup. Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Rave play/pause and second-viewer checks, manual browser WebRTC recovery, and remaining UI, debug, and hardening phases.
+- Worker integration coverage now verifies kick and kicked-token rejection, plus heartbeat timeout cleanup. Still pending: `HOST_PIN`, optional TURN secrets for Private mode, a two-viewer media test, Rave play/pause and second-viewer checks, manual browser WebRTC recovery, and remaining UI, debug, and hardening phases.
 
 ## Changes from the plans and issues resolved
 
@@ -83,7 +85,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 
 ## Still needed from the person
 
-1. Generate a Cloudflare TURN key and choose a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
+1. Choose a strong Host PIN (at least 8 characters) and enter it locally with `wrangler secret put HOST_PIN` or in the ignored `apps/signal/.dev.vars` file (step E). A TURN key is optional; without one, use Direct mode with free STUN. Never send secrets in chat.
 2. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
 3. Rave detection is confirmed. After secrets are configured, continue with playback synchronization and second-viewer tests. Confirm host approval, data saver, kick/close behavior, and Rave play/pause with two real clients.
 

@@ -15,8 +15,10 @@ Values below describe the implementation currently in the repository. Change the
 | Heartbeat interval          |                                                    20 seconds | `apps/web/src/signal/client.ts`                                                           |
 | Room capacity choices       |                                                   1–6 viewers | `apps/web/src/views/HostRoom.tsx`                                                         |
 | Default room capacity       |                                                     6 viewers | `apps/web/src/views/HostRoom.tsx`                                                         |
+| Host PIN minimum length     |                                                  8 characters | `apps/signal/src/index.ts` and `apps/web/src/views/HostRoom.tsx`                          |
 | Ask before viewers join     |                                            Enabled by default | `apps/web/src/views/HostRoom.tsx`                                                         |
 | Private relay               |                 Enabled by default; requires TURN credentials | Host UI and `apps/signal/src/turn.ts`                                                     |
+| Free Direct connection      |                  Cloudflare STUN; no TURN relay or IP privacy | `apps/signal/src/turn.ts`                                                                 |
 | Smooth quality              |                                              2.5 Mbps, 30 fps | `apps/web/src/config/app.config.ts`                                                       |
 | Balanced quality            |                                              4.5 Mbps, 30 fps | `apps/web/src/config/app.config.ts`                                                       |
 | Sharp quality               |                                                8 Mbps, 60 fps | `apps/web/src/config/app.config.ts`                                                       |
