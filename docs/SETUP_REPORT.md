@@ -59,6 +59,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - `npm run lint`: passed with Biome 2.6.11.
 - `npm run test`: 10 tests passed (shared protocol and Worker integration, including PIN rate limits, invalid host key, viewer approval/reconnect/role rejection, room capacity/lock/end, expiry alarm, and unknown/expired code behavior).
 - `npm run e2e`: 2 Playwright checks passed for the Home/Host/Watch navigation and the single-video Rave test route.
+- The same 2 Playwright checks passed against the live `https://relay-stream.pages.dev` deployment. Its CSP includes the deployed Worker HTTPS/WSS origins.
 - Phase 2 checks: `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` passed. `wrangler deploy --dry-run` accepted the Worker configuration and listed the Durable Object and three Rate Limiting bindings. Local `wrangler dev` responded `{ "ok": true }` at `/api/health`.
 - `npm audit --omit=dev`: 0 production dependency vulnerabilities.
 - `npm audit`: 0 vulnerabilities.

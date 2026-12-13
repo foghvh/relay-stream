@@ -17,3 +17,4 @@
 - [ ] Exercise kick and heartbeat-timeout behavior.
 - [x] Deploy the Worker; verify its public health endpoint and leave room creation disabled until secrets are set.
 - [x] Production web build uses the deployed Worker URL by default; `VITE_SIGNAL_URL` can override it.
+- [x] Production Pages deployment passes both Playwright navigation and one-video Rave route checks.
