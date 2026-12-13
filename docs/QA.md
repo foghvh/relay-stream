@@ -14,7 +14,7 @@
 - [x] Unknown and expired room codes return the same public status and error payload.
 - [ ] Verify successful room creation with a private Host PIN and TURN credentials.
 - [x] Exercise PIN rate limits, host authentication, viewer approval/reconnect/role rejection, room capacity/lock/end-room, expiry alarm, and identical public errors for unknown and expired rooms.
-- [ ] Exercise kick and heartbeat-timeout behavior.
+- [x] Exercise kick, reject a kicked viewer's old reconnect token, and clean up sockets after heartbeat timeout.
 - [x] Deploy the Worker; verify its public health endpoint and leave room creation disabled until secrets are set.
 - [x] Production web build uses the deployed Worker URL by default; `VITE_SIGNAL_URL` can override it.
 - [x] Production Pages deployment passes both Playwright navigation and one-video Rave route checks.

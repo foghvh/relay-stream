@@ -154,6 +154,9 @@ export class Room extends DurableObject<TurnEnv> {
         this.send(socket, { v: PROTOCOL_VERSION, type: 'error', code });
         this.close(socket, 4000, code);
       }
+      const kickedTokens = await this.ctx.storage.list({ prefix: 'kicked:' });
+      if (kickedTokens.size > 0)
+        await this.ctx.storage.delete([...kickedTokens.keys()]);
       return;
     }
 
@@ -282,6 +285,13 @@ export class Room extends DurableObject<TurnEnv> {
     const priorTokenHash = message.viewerToken
       ? await sha256Hex(message.viewerToken)
       : undefined;
+    if (
+      priorTokenHash &&
+      (await this.ctx.storage.get<boolean>(`kicked:${priorTokenHash}`))
+    ) {
+      await this.reject(socket, 'kicked');
+      return;
+    }
     const priorSession = priorTokenHash
       ? await this.ctx.storage.get<ViewerSession>(`viewer:${priorTokenHash}`)
       : undefined;
@@ -527,10 +537,15 @@ export class Room extends DurableObject<TurnEnv> {
           candidate.attachment.viewerId === message.viewerId,
       );
       if (viewer) {
-        if (viewer.attachment.tokenHash)
+        if (viewer.attachment.tokenHash) {
           await this.ctx.storage.delete(
             `viewer:${viewer.attachment.tokenHash}`,
           );
+          await this.ctx.storage.put(
+            `kicked:${viewer.attachment.tokenHash}`,
+            true,
+          );
+        }
         this.send(viewer.socket, {
           v: PROTOCOL_VERSION,
           type: 'error',

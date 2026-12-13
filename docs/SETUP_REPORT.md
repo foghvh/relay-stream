@@ -68,7 +68,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Worker kick and heartbeat-timeout tests, Rave play/pause and second-viewer checks, and remaining UI, recovery, debug, and hardening phases. The current automated heartbeat coverage verifies ping/pong; it does not yet exercise heartbeat timeout cleanup or the browser WebRTC recovery path.
+- Worker integration coverage now verifies kick and kicked-token rejection, plus heartbeat timeout cleanup. Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Rave play/pause and second-viewer checks, manual browser WebRTC recovery, and remaining UI, debug, and hardening phases.
 
 ## Changes from the plans and issues resolved
 

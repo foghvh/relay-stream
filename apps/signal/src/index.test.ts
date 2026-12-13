@@ -365,4 +365,108 @@ describe('signal worker', () => {
     firstViewer.close();
     fullViewer.close();
   });
+
+  it('lets the host remove a viewer and rejects that viewer token afterward', async () => {
+    const code = '6789AB';
+    const hostKey = 'k'.repeat(32);
+    const stub = bindings.ROOMS.get(bindings.ROOMS.idFromName(code));
+    const initialize = await stub.fetch('https://relay.internal/initialize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1_000,
+        hostKeyHash: await sha256Hex(hostKey),
+      }),
+    });
+    expect(initialize.status).toBe(201);
+
+    const host = await openRoomSocket(stub);
+    const hostWelcome = nextSocketMessage(host);
+    host.send(JSON.stringify({ v: 1, type: 'hello', role: 'host', hostKey }));
+    await hostWelcome;
+    const roomState = nextSocketMessageOfType(host, 'room-state');
+    host.send(
+      JSON.stringify({
+        v: 1,
+        type: 'room-update',
+        live: false,
+        locked: false,
+        askFirst: false,
+        maxViewers: 6,
+        privateMode: false,
+      }),
+    );
+    await roomState;
+
+    const viewer = await openRoomSocket(stub);
+    const viewerWelcome = nextSocketMessage(viewer);
+    viewer.send(
+      JSON.stringify({ v: 1, type: 'hello', role: 'viewer', name: 'Guest' }),
+    );
+    const welcome = await viewerWelcome;
+    const viewerId = String(welcome.viewerId);
+    const viewerToken = String(welcome.viewerToken);
+    const kicked = nextSocketMessageOfType(viewer, 'error');
+    host.send(JSON.stringify({ v: 1, type: 'kick', viewerId }));
+    expect(await kicked).toEqual({ v: 1, type: 'error', code: 'kicked' });
+
+    const reconnect = await openRoomSocket(stub);
+    const reconnectError = nextSocketMessageOfType(reconnect, 'error');
+    reconnect.send(
+      JSON.stringify({
+        v: 1,
+        type: 'hello',
+        role: 'viewer',
+        name: 'Guest',
+        viewerToken,
+      }),
+    );
+    expect(await reconnectError).toEqual({
+      v: 1,
+      type: 'error',
+      code: 'kicked',
+    });
+    host.close();
+    viewer.close();
+    reconnect.close();
+  });
+
+  it('closes a socket after its heartbeat deadline passes', async () => {
+    const code = '789AB2';
+    const hostKey = 'm'.repeat(32);
+    const stub = bindings.ROOMS.get(bindings.ROOMS.idFromName(code));
+    const initialize = await stub.fetch('https://relay.internal/initialize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1_000,
+        hostKeyHash: await sha256Hex(hostKey),
+      }),
+    });
+    expect(initialize.status).toBe(201);
+
+    const host = await openRoomSocket(stub);
+    const welcome = nextSocketMessage(host);
+    host.send(JSON.stringify({ v: 1, type: 'hello', role: 'host', hostKey }));
+    expect((await welcome).type).toBe('welcome');
+    const socketClosed = new Promise<CloseEvent>((resolve) => {
+      host.addEventListener('close', resolve, { once: true });
+    });
+    await runInDurableObject<Room>(stub, async (instance, state) => {
+      const serverSocket = state.getWebSockets()[0];
+      if (!serverSocket)
+        throw new Error('Expected an authenticated host socket.');
+      const attachment = serverSocket.deserializeAttachment() as {
+        lastPingAt: number;
+      };
+      serverSocket.serializeAttachment({
+        ...attachment,
+        lastPingAt: Date.now() - 46_000,
+      });
+      await instance.alarm();
+    });
+    expect((await socketClosed).code).toBe(4005);
+  });
 });
