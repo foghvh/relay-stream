@@ -1,0 +1,25 @@
+{
+  "name": "relay",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev:web": "npm run dev --workspace @relay/web",
+    "dev:signal": "npm run dev --workspace @relay/signal",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "biome check .",
+    "test": "vitest run",
+    "build": "npm run build --workspace @relay/web",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
+  }
+}
