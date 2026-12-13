@@ -10,7 +10,7 @@
   "scripts": {
     "dev:web": "npm run dev --workspace @relay/web",
     "dev:signal": "npm run dev --workspace @relay/signal",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "tsc -p packages/shared/tsconfig.json --noEmit && npm run typecheck --workspaces --if-present",
     "lint": "biome check .",
     "test": "vitest run",
     "build": "npm run build --workspace @relay/web",

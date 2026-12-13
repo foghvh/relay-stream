@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars and fill secrets locally. Never commit .dev.vars.
+HOST_PIN=
+TURN_KEY_ID=
+TURN_KEY_API_TOKEN=
+ALLOWED_ORIGINS=

@@ -2,18 +2,20 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 prepared through section 5. Paused before section 6, as required until Cloudflare account step A is confirmed.
+Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Phase 0 test page is implemented and locally verified; deployment and the real Rave check are pending.
 
-## Environment
+## Environment and repository
 
 - Node.js: v24.22.0 (meets Vite's documented Node 20.19+/22.12+ requirement)
-- OS compatibility note: current Cloudflare Wrangler docs list Windows 11, not Windows 10, as supported. `wrangler --version` works, but local Worker runtime support remains unverified. No OS-level install or update was made.
 - npm: 11.19.1
 - Git: 2.56.0.windows.4
 - Internet: `registry.npmjs.org:443` reachable
 - Free disk at start: approximately 104 GB
 - Project directory: `outputs/relay`
-- Git initialized on branch `main`; no commit created
+- Cloudflare account: user confirmed it exists (step A)
+- Git remote: `https://github.com/foghvh/rave-stream.git`; branch `main` tracks `origin/main`
+- Phase 0 and setup changes are currently local and uncommitted; GitHub still has the earlier Vite starter commit until these changes are committed and pushed.
+- Wrangler browser login: pending (step B)
 
 ## Installed direct dependencies (exact versions)
 
@@ -24,38 +26,58 @@ Status: Phase -1 prepared through section 5. Paused before section 6, as require
 
 ## UI library audit
 
-- BoardUI CLI catalog checked on 2026-12-13. Free exact matches exist for `button`, `input`, `switch`, `select`, `tooltip`, `toast`, and `popover`. There is no `dialog` slug; `modal` is the available dialog-like component. The requested components have not yet been copied into the app.
-- beUI registry checked on 2026-12-13. Free `otp-input` and `animated-toast-stack` entries exist. Neither was installed because the shadcn configuration and UI setup belong to the gated construction step.
+- BoardUI CLI catalog checked on 2026-12-13. Free exact matches exist for `button`, `input`, `switch`, `select`, `tooltip`, `toast`, and `popover`. There is no `dialog` slug; `modal` is the available dialog-like component. No copied components yet.
+- beUI registry checked on 2026-12-13. Free `otp-input` and `animated-toast-stack` entries exist. Neither was installed; both wait for the UI phase and shadcn configuration.
 - No skills or MCP servers installed.
-- gitleaks: pending; its installation is explicitly approval-gated in the plan.
+- gitleaks: pending; its installation is approval-gated in the plan.
+
+## Implemented setup and Phase 0 page
+
+- npm workspaces, exact package versions, `.npmrc`, `.gitignore`, Wrangler config, TypeScript strict mode, Biome config, Tailwind Vite plugin, shared tokens, config/copy placeholders, Pages `_headers`, `robots.txt`, docs placeholders, and `.dev.vars.example` are present.
+- `/?rave-test=1` renders a canvas-generated moving test pattern into one persistent `<video id="stage">` using `MediaStream`.
+- No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
 
 ## Verification completed
 
-- `npm install`: passed; workspaces linked and lockfile created.
-- `npm audit`: 0 vulnerabilities after replacing the deprecated Cloudflare package.
-- `npm run typecheck --workspaces --if-present`: passed for the scaffold state only; this is not a full project acceptance check.
-- `npx playwright --version`: 1.66.0.
-- Playwright Chromium installed: Chromium 160.0.8195.19 / Playwright build 1259.
+- `npm install`: passed; workspaces linked and lockfile current.
+- `npm run typecheck`: passed for shared, Worker scaffold, and web scaffold.
+- `npm run build`: passed; output at `apps/web/dist`.
+- `npm run lint`: passed with Biome 2.6.11.
+- `npm run test`: 1 smoke test passed.
+- `npm audit`: 0 vulnerabilities.
+- `npx playwright --version`: 1.66.0; Chromium 160.0.8195.19 / Playwright build 1259 installed.
+- Browser check at `/?rave-test=1`: passed; one video, `1280×720`, `MediaStream` attached, `currentTime` advanced.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
-- `npx biome --version`: 2.6.11.
-- `git status`: `.dev.vars` and `.env` are not tracked or present.
-- Not yet run: final build, lint, test suite, local Worker health route, `wrangler whoami`, deployment, or Rave playback test. Those require section 6, account access, and later phases.
+- `.dev.vars` and `.env` remain ignored and are not tracked.
+- Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Cloudflare Pages build, and real player detection in Rave.
 
 ## Changes from the plans and issues resolved
 
-- Cloudflare renamed `@cloudflare/vitest-pool-workers` to `@cloudflare/vitest-plugin`; installed the maintained package at 1.11.3, matching current Cloudflare docs.
-- Vite 9's CLI treated the absolute Windows scaffold path as a relative name on the first attempt. The generated React TypeScript scaffold was moved into `apps/web`; no files outside the project were retained from that attempt.
-- Two concurrent npm installs briefly conflicted while updating the Cloudflare test package. Both were stopped; a single clean install completed and the workspace now audits cleanly.
-- Running `npx wrangler` at the monorepo root did not resolve the workspace-local binary. The documented/local invocation `npm exec --workspace @relay/signal -- wrangler --version` works.
+- Cloudflare renamed `@cloudflare/vitest-pool-workers` to `@cloudflare/vitest-plugin`; installed the maintained package at 1.11.3.
+- BoardUI's `modal` is the substitute for the unavailable `dialog` slug.
+- Vite 9's CLI mishandled an absolute Windows scaffold path on the first attempt; the generated React TypeScript scaffold was moved into `apps/web`.
+- Two overlapping npm installs conflicted while replacing the Cloudflare test package. Both were stopped; the clean install completed and audits cleanly.
+- Running `npx wrangler` at the monorepo root did not find the workspace binary; `npm exec --workspace @relay/signal -- wrangler --version` works.
+- Current Wrangler documentation lists Windows 11, not Windows 10, as supported. The CLI runs here, but local Worker runtime support has not been verified. No OS-level install or change was made.
 
-## Pending from the person
+## Still needed from the person
 
-1. Confirm that you already have, or have created, a Cloudflare account (step A). The plan says not to proceed to section 6 before this is confirmed.
-2. Later, approve Wrangler browser login (step B), create/provide the private GitHub repository URL (step C), and create a TURN key and Host PIN locally without posting them in chat (steps D/E).
+1. Wrangler login in a browser (step B); do not paste credentials into chat.
+2. Generate a Cloudflare TURN key and a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
 3. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
+4. After the Pages test deployment, open its URL in Rave and report whether Rave detects the test video. This gates all later application phases.
 
-## Immediate next step
+## Cloudflare Pages values for this monorepo
 
-After step A is confirmed, continue with section 6 setup, then complete the phase -1 verification checklist. Phase 0 still requires deploying the test page and a real playback check in Rave before building signaling and WebRTC features.
+- Repository: `foghvh/rave-stream`
+- Production branch: `main`
+- Framework preset: React (Vite)
+- Root directory: `/`
+- Build command: `npm run build`
+- Build output directory: `apps/web/dist`
+- Preview builds: enabled
+- Cloudflare Access: disabled, so viewers are not forced to sign in
+- Build variables: none for the static site
 
+Do not create a Worker deployment from the current `apps/signal` stub. The Worker must be implemented and configured after the Rave gate; its runtime secrets are not Pages build variables.
 
