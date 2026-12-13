@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 page is deployed and user-confirmed as detected by Rave. Phase 1 entry screens are implemented; signaling and WebRTC are not yet implemented.
+Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects the deployed Relay test media. Phase 2 signaling is implemented locally and passes its current automated checks; production Worker deployment is waiting for private Cloudflare secrets. WebRTC and the remaining product phases are not complete.
 
 ## Environment and repository
 
@@ -15,7 +15,7 @@ Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 p
 - Cloudflare account: user confirmed it exists (step A)
 - Git remote: `https://github.com/foghvh/relay-stream.git`; branch `main` tracks `origin/main`
 - Phase 0 and setup changes were pushed to GitHub on `main` in commit `4385d55`.
-- Wrangler browser login: pending (step B)
+- Wrangler browser login: complete; `wrangler whoami` confirms an account (step B)
 
 ## Installed direct dependencies (exact versions)
 
@@ -39,21 +39,30 @@ Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 p
 - The test page allows search indexing. Google indexing is asynchronous and may take time after deployment.
 - The user confirmed Rave detects the deployed page and offers its media as eligible. Playback synchronization with another viewer is not yet tested.
 - The home, host PIN gate, and viewer room-code entry screens are now implemented as the Phase 1 visual shell. Actions do not create rooms yet.
-- No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
+
+## Phase 2 signaling implementation
+
+- Added the shared Zod signaling protocol and unbiased room-code helpers.
+- Added the Hono Worker API (`/api/health`, room creation, and room WebSocket upgrade), Durable Object room lifecycle, role-gated signaling, reconnect tokens, join approval, room controls, persistent handshake/expiry/grace alarms, and Cloudflare TURN credential generation.
+- Added Wrangler Durable Object and Rate Limiting bindings. Current limits are 5 failed PIN attempts, 8 room creates, and 24 joins per minute. Cloudflare's built-in limiter is approximate and per location; the plan's 10-minute PIN cooldown is not yet guaranteed by this configuration.
+- Added Worker runtime integration tests. No secrets are checked in; without `HOST_PIN`, room creation deliberately returns `service_not_configured`.
+- Rave discovery gate passed. Playback control behavior and the second participant still need manual confirmation.
 
 ## Verification completed
 
 - `npm install`: passed; workspaces linked and lockfile current.
-- `npm run typecheck`: passed for shared, Worker scaffold, and web scaffold.
+- `npm run typecheck`: passed for shared, Worker, and web.
 - `npm run build`: passed; output at `apps/web/dist`.
 - `npm run lint`: passed with Biome 2.6.11.
-- `npm run test`: 1 smoke test passed.
+- `npm run test`: 8 tests passed (shared protocol and Worker integration, including invalid host key, viewer approval, viewer role rejection, room lock/end, and unknown/expired code behavior).
+- Phase 2 checks: `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` passed. `wrangler deploy --dry-run` accepted the Worker configuration and listed the Durable Object and three Rate Limiting bindings. Local `wrangler dev` responded `{ "ok": true }` at `/api/health`.
+- `npm audit --omit=dev`: 0 production dependency vulnerabilities.
 - `npm audit`: 0 vulnerabilities.
 - `npx playwright --version`: 1.66.0; Chromium 160.0.8195.19 / Playwright build 1259 installed.
 - The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Rave play/pause and second-viewer checks, and the real screen share after signaling and WebRTC are implemented.
+- Still pending: `HOST_PIN` and TURN secrets, a production Worker deployment, app-to-Worker integration, Worker tests for reconnect tokens, full-room behavior, and alarm expiry, Rave play/pause and second-viewer checks, and the real screen share after WebRTC is implemented.
 
 ## Changes from the plans and issues resolved
 
@@ -62,14 +71,13 @@ Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 p
 - Vite 9's CLI mishandled an absolute Windows scaffold path on the first attempt; the generated React TypeScript scaffold was moved into `apps/web`.
 - Two overlapping npm installs conflicted while replacing the Cloudflare test package. Both were stopped; the clean install completed and audits cleanly.
 - Running `npx wrangler` at the monorepo root did not find the workspace binary; `npm exec --workspace @relay/signal -- wrangler --version` works.
-- Current Wrangler documentation lists Windows 11, not Windows 10, as supported. The CLI runs here, but local Worker runtime support has not been verified. No OS-level install or change was made.
+- Current Wrangler documentation lists Windows 11, not Windows 10, as supported. Despite that, Wrangler 4.173.1 and the local Worker runtime both ran successfully on this Windows 10 machine. No OS-level install or change was made.
 
 ## Still needed from the person
 
-1. Wrangler login in a browser (step B); do not paste credentials into chat.
-2. Generate a Cloudflare TURN key and a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
-3. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
-4. After the Pages test deployment, open its URL in Rave and report whether Rave detects the test video. This gates all later application phases.
+1. Generate a Cloudflare TURN key and choose a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
+2. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
+4. Rave detection is confirmed. Continue with playback synchronization and second-viewer tests when the signaling and WebRTC flow is available.
 
 ## Cloudflare Pages values for this monorepo
 
@@ -83,4 +91,4 @@ Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 p
 - Cloudflare Access: disabled, so viewers are not forced to sign in
 - Build variables: none for the static site
 
-Do not create a Worker deployment from the current `apps/signal` stub. The Worker must be implemented and configured after the Rave gate; its runtime secrets are not Pages build variables.
+The Worker implementation is now present in `apps/signal`, and its dry-run configuration is valid. Deploy only after local Wrangler login and the Host PIN/TURN secrets are configured. Worker runtime secrets are not Pages build variables.
