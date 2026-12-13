@@ -5,4 +5,3 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: display-capture=(self), camera=(self), microphone=(), geolocation=()
-  X-Robots-Tag: noindex

@@ -1,3 +1,2 @@
-# Relay is not intended for search engine indexing.
 User-agent: *
-Disallow: /
+Allow: /

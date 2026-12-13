@@ -1,17 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import './App.css';
 
 function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isRaveTest, setIsRaveTest] = useState(false);
 
   useEffect(() => {
-    const testMode =
-      new URLSearchParams(window.location.search).get('rave-test') === '1';
-    setIsRaveTest(testMode);
-    document.title = testMode ? 'Relay — Rave player test' : 'Relay';
-
-    if (!testMode || !videoRef.current) return;
+    document.title = 'Relay — Rave player test';
+    if (!videoRef.current) return;
 
     const canvas = document.createElement('canvas');
     canvas.width = 1280;
@@ -84,27 +79,13 @@ function App() {
       />
       <section className="overlay" aria-live="polite">
         <p className="eyebrow">RELAY</p>
-        {isRaveTest ? (
-          <>
-            <h1>Rave player test</h1>
-            <p className="description">
-              A moving test pattern should appear in the video player above.
-            </p>
-            <p className="status">
-              <span className="live-dot" /> Test stream running
-            </p>
-          </>
-        ) : (
-          <>
-            <h1>Private screen sharing</h1>
-            <p className="description">
-              Relay is being prepared for a Rave compatibility test.
-            </p>
-            <a className="primary-action" href="/?rave-test=1">
-              Open the Rave test
-            </a>
-          </>
-        )}
+        <h1>Rave player test</h1>
+        <p className="description">
+          A moving test pattern should appear in the video player above.
+        </p>
+        <p className="status">
+          <span className="live-dot" /> Test stream running
+        </p>
       </section>
     </main>
   );

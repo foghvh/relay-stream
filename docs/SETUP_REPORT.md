@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Phase 0 test page is implemented and locally verified; deployment and the real Rave check are pending.
+Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Phase 0 test page is implemented, locally verified, and pushed to GitHub; Cloudflare Pages deployment and the real Rave check are pending.
 
 ## Environment and repository
 
@@ -14,7 +14,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - Project directory: `outputs/relay`
 - Cloudflare account: user confirmed it exists (step A)
 - Git remote: `https://github.com/foghvh/rave-stream.git`; branch `main` tracks `origin/main`
-- Phase 0 and setup changes are currently local and uncommitted; GitHub still has the earlier Vite starter commit until these changes are committed and pushed.
+- Phase 0 and setup changes were pushed to GitHub on `main` in commit `4385d55`.
 - Wrangler browser login: pending (step B)
 
 ## Installed direct dependencies (exact versions)
@@ -34,7 +34,8 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 ## Implemented setup and Phase 0 page
 
 - npm workspaces, exact package versions, `.npmrc`, `.gitignore`, Wrangler config, TypeScript strict mode, Biome config, Tailwind Vite plugin, shared tokens, config/copy placeholders, Pages `_headers`, `robots.txt`, docs placeholders, and `.dev.vars.example` are present.
-- `/?rave-test=1` renders a canvas-generated moving test pattern into one persistent `<video id="stage">` using `MediaStream`.
+- `/` renders a canvas-generated moving test pattern into one persistent `<video id="stage">` using `MediaStream`; no query string is needed for the Rave test.
+- The test page allows search indexing so it can be found through Rave's Google-based web search. Google indexing is asynchronous and may take time after deployment.
 - No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
 
 ## Verification completed
