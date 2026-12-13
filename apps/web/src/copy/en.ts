@@ -43,6 +43,14 @@ export const copy = {
     privateHint: 'Media uses a relay when TURN credentials are configured.',
     turnNeeded: 'Add the Cloudflare TURN key to enable private media relay.',
     askFirst: 'Ask before viewers join',
+    quality: 'Stream quality',
+    qualityPresets: {
+      smooth: 'Smooth · 720p 30 fps',
+      balanced: 'Balanced · 1080p 30 fps',
+      sharp: 'Sharp · 1080p 60 fps',
+      text: 'Text · 1080p 15 fps',
+    },
+    maxViewers: 'Maximum viewers',
     shareScreen: 'Share screen',
     liveEyebrow: 'LIVE ROOM',
     noAudio:

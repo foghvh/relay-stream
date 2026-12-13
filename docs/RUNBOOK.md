@@ -15,6 +15,12 @@ npm run dev:signal
 
 The local Worker health endpoint is `http://127.0.0.1:8787/api/health`. It returns `{ "ok": true }` without secrets.
 
+For a local browser flow, the production `ALLOWED_ORIGINS` value in `wrangler.jsonc` will reject the local Vite origin. Start Wrangler with local origins explicitly allowed:
+
+```powershell
+npm exec --workspace @relay/signal -- wrangler dev --var "ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173"
+```
+
 ## Local secrets
 
 Copy `apps/signal/.dev.vars.example` to `apps/signal/.dev.vars` and fill it locally. Keep `.dev.vars` out of Git. Use a strong Host PIN and Cloudflare Realtime TURN key values; never paste them into chat or source files.

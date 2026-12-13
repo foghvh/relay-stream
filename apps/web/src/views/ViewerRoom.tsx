@@ -79,7 +79,10 @@ export function ViewerRoom({
         showStream,
         (state) => {
           if (state === 'connected') setStatus(copy.viewerRoom.live);
-          else if (state === 'failed') setStatus(copy.viewerRoom.reconnecting);
+          else if (state === 'failed') {
+            setStatus(copy.viewerRoom.reconnecting);
+            signalRef.current?.send({ v: 1, type: 'refresh' });
+          }
         },
       );
       setStatus(

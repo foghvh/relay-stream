@@ -5,6 +5,9 @@ type SignalOut = (message: Record<string, unknown>) => void;
 type Peer = {
   connection: RTCPeerConnection;
   queuedCandidates: RTCIceCandidateInit[];
+  saver: boolean;
+  disconnectTimer: number | null;
+  restarting: boolean;
 };
 
 export class RtcHost {
@@ -12,6 +15,8 @@ export class RtcHost {
   private readonly iceServers: IceServer[];
   private readonly policy: RTCIceTransportPolicy;
   private readonly send: SignalOut;
+  private maxBitrate: number;
+  private maxFramerate: number;
   private readonly peers = new Map<string, Peer>();
 
   constructor(
@@ -19,11 +24,15 @@ export class RtcHost {
     iceServers: IceServer[],
     policy: RTCIceTransportPolicy,
     send: SignalOut,
+    maxBitrate = 4_500_000,
+    maxFramerate = 30,
   ) {
     this.stream = stream;
     this.iceServers = iceServers;
     this.policy = policy;
     this.send = send;
+    this.maxBitrate = maxBitrate;
+    this.maxFramerate = maxFramerate;
   }
 
   async addViewer(viewerId: string): Promise<void> {
@@ -32,7 +41,13 @@ export class RtcHost {
       iceServers: this.iceServers,
       iceTransportPolicy: this.policy,
     });
-    const peer: Peer = { connection, queuedCandidates: [] };
+    const peer: Peer = {
+      connection,
+      queuedCandidates: [],
+      saver: false,
+      disconnectTimer: null,
+      restarting: false,
+    };
     this.peers.set(viewerId, peer);
 
     for (const track of this.stream.getTracks()) {
@@ -41,6 +56,7 @@ export class RtcHost {
         streams: [this.stream],
       });
     }
+    await this.applySenderParameters(peer);
     connection.onicecandidate = (event) => {
       if (event.candidate) {
         this.send({
@@ -52,7 +68,22 @@ export class RtcHost {
       }
     };
     connection.onconnectionstatechange = () => {
-      if (connection.connectionState === 'failed') void this.restart(viewerId);
+      if (connection.connectionState === 'connected') {
+        if (peer.disconnectTimer !== null)
+          window.clearTimeout(peer.disconnectTimer);
+        peer.disconnectTimer = null;
+      } else if (connection.connectionState === 'disconnected') {
+        if (peer.disconnectTimer === null) {
+          peer.disconnectTimer = window.setTimeout(() => {
+            peer.disconnectTimer = null;
+            if (connection.connectionState === 'disconnected') {
+              void this.restart(viewerId);
+            }
+          }, 3_000);
+        }
+      } else if (connection.connectionState === 'failed') {
+        void this.restart(viewerId);
+      }
     };
 
     const offer = await connection.createOffer();
@@ -72,6 +103,7 @@ export class RtcHost {
     if (!peer) return;
     await peer.connection.setRemoteDescription({ type: 'answer', sdp });
     await this.flushCandidates(peer);
+    peer.restarting = false;
   }
 
   async receiveCandidate(
@@ -88,6 +120,8 @@ export class RtcHost {
   removeViewer(viewerId: string): void {
     const peer = this.peers.get(viewerId);
     if (!peer) return;
+    if (peer.disconnectTimer !== null)
+      window.clearTimeout(peer.disconnectTimer);
     peer.connection.close();
     this.peers.delete(viewerId);
   }
@@ -113,14 +147,29 @@ export class RtcHost {
   async setQuality(viewerId: string, saver: boolean): Promise<void> {
     const peer = this.peers.get(viewerId);
     if (!peer) return;
+    peer.saver = saver;
+    await this.applySenderParameters(peer);
+  }
+
+  async setPreset(maxBitrate: number, maxFramerate: number): Promise<void> {
+    this.maxBitrate = maxBitrate;
+    this.maxFramerate = maxFramerate;
+    for (const peer of this.peers.values())
+      await this.applySenderParameters(peer);
+  }
+
+  private async applySenderParameters(peer: Peer): Promise<void> {
     for (const sender of peer.connection.getSenders()) {
       if (!sender.track) continue;
       const parameters = sender.getParameters();
       const encoding = parameters.encodings?.[0];
       if (!encoding) continue;
-      encoding.maxBitrate = saver ? 1_800_000 : 4_500_000;
+      encoding.maxBitrate = Math.round(
+        this.maxBitrate * (peer.saver ? 0.4 : 1),
+      );
       if (sender.track.kind === 'video') {
-        encoding.scaleResolutionDownBy = saver ? 2 : 1;
+        encoding.scaleResolutionDownBy = peer.saver ? 2 : 1;
+        encoding.maxFramerate = this.maxFramerate;
       }
       await sender.setParameters(parameters);
     }
@@ -132,7 +181,8 @@ export class RtcHost {
 
   private async restart(viewerId: string): Promise<void> {
     const peer = this.peers.get(viewerId);
-    if (!peer) return;
+    if (!peer || peer.restarting) return;
+    peer.restarting = true;
     try {
       await peer.connection.setLocalDescription(
         await peer.connection.createOffer({ iceRestart: true }),

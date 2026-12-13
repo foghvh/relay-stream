@@ -18,6 +18,7 @@ type HostRoomProps = {
 };
 
 type Guest = { id: string; name: string; status: 'pending' | 'connected' };
+type QualityPreset = keyof typeof appConfig.qualityPresets;
 
 function requestScreenStream(): Promise<MediaStream> {
   return navigator.mediaDevices.getDisplayMedia({
@@ -55,6 +56,8 @@ export function HostRoom({
   const [connected, setConnected] = useState(false);
   const [privateMode, setPrivateMode] = useState(true);
   const [askFirst, setAskFirst] = useState(true);
+  const [maxViewers, setMaxViewers] = useState(6);
+  const [quality, setQuality] = useState<QualityPreset>('balanced');
   const [locked, setLocked] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -65,8 +68,8 @@ export function HostRoom({
   const rtcRef = useRef<RtcHost | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const guestIdsRef = useRef(new Set<string>());
-  const settingsRef = useRef({ locked, askFirst, privateMode });
-  settingsRef.current = { locked, askFirst, privateMode };
+  const settingsRef = useRef({ locked, askFirst, privateMode, maxViewers });
+  settingsRef.current = { locked, askFirst, privateMode, maxViewers };
 
   useEffect(() => {
     onStageModeChange(screen === 'live' ? 'host' : 'background');
@@ -107,7 +110,7 @@ export function HostRoom({
         live: Boolean(streamRef.current),
         locked: settings.locked,
         askFirst: settings.askFirst,
-        maxViewers: 6,
+        maxViewers: settings.maxViewers,
         privateMode: settings.privateMode,
       });
     } else if (message.type === 'join-request') {
@@ -197,7 +200,7 @@ export function HostRoom({
       live,
       locked: nextLocked,
       askFirst,
-      maxViewers: 6,
+      maxViewers,
       privateMode,
     });
   }
@@ -224,6 +227,8 @@ export function HostRoom({
         (message) => {
           signalRef.current?.send(message as ClientMessage);
         },
+        appConfig.qualityPresets[quality].maxBitrate,
+        appConfig.qualityPresets[quality].maxFramerate,
       );
       setScreen('live');
       sendRoomUpdate(true);
@@ -295,6 +300,16 @@ export function HostRoom({
       track.enabled = !next;
     });
     setMuted(next);
+  }
+
+  function changeQuality(value: string) {
+    if (!(value in appConfig.qualityPresets)) return;
+    const next = value as QualityPreset;
+    setQuality(next);
+    void rtcRef.current?.setPreset(
+      appConfig.qualityPresets[next].maxBitrate,
+      appConfig.qualityPresets[next].maxFramerate,
+    );
   }
 
   async function copyCode() {
@@ -405,6 +420,38 @@ export function HostRoom({
             />
             <span>{copy.hostRoom.askFirst}</span>
           </label>
+          <label className="field-label" htmlFor="max-viewers">
+            {copy.hostRoom.maxViewers}
+          </label>
+          <select
+            className="text-input"
+            id="max-viewers"
+            value={maxViewers}
+            onChange={(event) => setMaxViewers(Number(event.target.value))}
+          >
+            {[1, 2, 3, 4, 5, 6].map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+          <label className="field-label" htmlFor="stream-quality">
+            {copy.hostRoom.quality}
+          </label>
+          <select
+            className="text-input"
+            id="stream-quality"
+            value={quality}
+            onChange={(event) => changeQuality(event.target.value)}
+          >
+            {(Object.keys(appConfig.qualityPresets) as QualityPreset[]).map(
+              (preset) => (
+                <option key={preset} value={preset}>
+                  {copy.hostRoom.qualityPresets[preset]}
+                </option>
+              ),
+            )}
+          </select>
         </div>
         {error && (
           <p className="form-error" role="alert">

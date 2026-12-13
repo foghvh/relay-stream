@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects the deployed Relay test media. The signaling Worker is deployed, and the first host/viewer WebRTC flows are implemented locally; automated checks pass. Room creation waits for private Cloudflare secrets. Real two-viewer media and the remaining product phases are not complete.
+Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects Relay and recognizes its test media as eligible. The signaling Worker is deployed, and the initial host/viewer WebRTC flows, reconnect handling, room controls, and per-viewer quality settings are implemented. Automated checks pass. Room creation waits for private Cloudflare secrets. Real two-viewer playback in Rave and the remaining product phases are not complete.
 
 ## Environment and repository
 
@@ -50,6 +50,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Added Worker runtime integration tests. No secrets are checked in; without `HOST_PIN`, room creation deliberately returns `service_not_configured`.
 - Rave discovery gate passed. Playback control behavior and the second participant still need manual confirmation.
 - Added host room creation, room code, screen capture, share controls, viewer join/reconnect token handling, Rave video stream attachment, and the initial WebRTC offer/answer/ICE pipeline. Production builds default to the deployed Worker URL; `VITE_SIGNAL_URL` can override it.
+- Added four host quality presets (Smooth, Balanced, Sharp, Text), a configurable 1–6 viewer room limit, viewer data-saver encoding, source replacement, and ICE restart recovery for interrupted peer connections.
 
 ## Verification completed
 
@@ -59,7 +60,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - `npm run lint`: passed with Biome 2.6.11.
 - `npm run test`: 10 tests passed (shared protocol and Worker integration, including PIN rate limits, invalid host key, viewer approval/reconnect/role rejection, room capacity/lock/end, expiry alarm, and unknown/expired code behavior).
 - `npm run e2e`: 2 Playwright checks passed for the Home/Host/Watch navigation and the single-video Rave test route.
-- The same 2 Playwright checks passed against the live `https://relay-stream.pages.dev` deployment. Its CSP includes the deployed Worker HTTPS/WSS origins.
+- The same 2 Playwright checks passed against the live `https://relay-stream.pages.dev` deployment. Its CSP includes the deployed Worker HTTPS/WSS origins. User manually confirmed that Rave detects Relay and its media as eligible; this confirms discovery, not playback between two participants.
 - Phase 2 checks: `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` passed. `wrangler deploy --dry-run` accepted the Worker configuration and listed the Durable Object and three Rate Limiting bindings. Local `wrangler dev` responded `{ "ok": true }` at `/api/health`.
 - `npm audit --omit=dev`: 0 production dependency vulnerabilities.
 - `npm audit`: 0 vulnerabilities.
@@ -67,7 +68,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Worker kick/heartbeat-timeout tests, Rave play/pause and second-viewer checks, and remaining UI, recovery, debug, and hardening phases.
+- Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Worker kick and heartbeat-timeout tests, Rave play/pause and second-viewer checks, and remaining UI, recovery, debug, and hardening phases. The current automated heartbeat coverage verifies ping/pong; it does not yet exercise heartbeat timeout cleanup or the browser WebRTC recovery path.
 
 ## Changes from the plans and issues resolved
 
@@ -82,7 +83,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 
 1. Generate a Cloudflare TURN key and choose a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
 2. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
-3. Rave detection is confirmed. Continue with playback synchronization and second-viewer tests when the signaling and WebRTC flow is available.
+3. Rave detection is confirmed. After secrets are configured, continue with playback synchronization and second-viewer tests. Confirm host approval, data saver, kick/close behavior, and Rave play/pause with two real clients.
 
 ## Cloudflare Pages values for this monorepo
 
