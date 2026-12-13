@@ -34,8 +34,9 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 ## Implemented setup and Phase 0 page
 
 - npm workspaces, exact package versions, `.npmrc`, `.gitignore`, Wrangler config, TypeScript strict mode, Biome config, Tailwind Vite plugin, shared tokens, config/copy placeholders, Pages `_headers`, `robots.txt`, docs placeholders, and `.dev.vars.example` are present.
-- `/` renders a canvas-generated moving test pattern into one persistent `<video id="stage">` using `MediaStream`; no query string is needed for the Rave test.
-- The test page allows search indexing so it can be found through Rave's Google-based web search. Google indexing is asynchronous and may take time after deployment.
+- `/` plays a 10-second VP8 WebM file from `/rave-test.webm` in one standard `<video id="stage">`; no query string is needed.
+- The same WebM can be uploaded to Google Drive and opened through Rave's Drive integration, bypassing Google Search discovery.
+- The test page allows search indexing. Google indexing is asynchronous and may take time after deployment.
 - No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
 
 ## Verification completed
@@ -47,7 +48,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - `npm run test`: 1 smoke test passed.
 - `npm audit`: 0 vulnerabilities.
 - `npx playwright --version`: 1.66.0; Chromium 160.0.8195.19 / Playwright build 1259 installed.
-- Browser check at `/?rave-test=1`: passed; one video, `1280×720`, `MediaStream` attached, `currentTime` advanced.
+- The previous canvas/`MediaStream` prototype was browser-checked before it was replaced with a URL-backed VP8 WebM. Rave compatibility of the file and site remains to be checked.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
 - Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Cloudflare Pages build, and real player detection in Rave.
