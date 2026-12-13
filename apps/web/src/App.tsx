@@ -6,7 +6,7 @@ function App() {
       <video
         id="stage"
         className="stage"
-        src="/rave-test-v2.webm"
+        src="/rave-test-v2.webm?v=4af4ca3"
         autoPlay
         loop
         muted
