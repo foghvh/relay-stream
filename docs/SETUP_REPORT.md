@@ -34,7 +34,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 ## Implemented setup and Phase 0 page
 
 - npm workspaces, exact package versions, `.npmrc`, `.gitignore`, Wrangler config, TypeScript strict mode, Biome config, Tailwind Vite plugin, shared tokens, config/copy placeholders, Pages `_headers`, `robots.txt`, docs placeholders, and `.dev.vars.example` are present.
-- `/` plays a 10-second VP8 WebM file with explicit container duration metadata from `/rave-test-v3.webm` in one standard `<video id="stage">`; no query string is needed to open the page. The media request includes a cache-busting version query because the previous missing-file response was cached as the SPA fallback.
+- `/` plays a 10-second VP8 WebM file with explicit container duration metadata from `/rave-test-v3.webm` in one standard `<video id="stage">`. The HTML also publishes Open Graph video metadata and Schema.org `VideoObject` JSON-LD, with a poster image, title, dimensions, duration, and direct content URL. The UI reports whether the browser loaded the media metadata.
 - The same WebM can be uploaded to Google Drive and opened through Rave's Drive integration, bypassing Google Search discovery.
 - The test page allows search indexing. Google indexing is asynchronous and may take time after deployment.
 - No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
@@ -48,7 +48,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - `npm run test`: 1 smoke test passed.
 - `npm audit`: 0 vulnerabilities.
 - `npx playwright --version`: 1.66.0; Chromium 160.0.8195.19 / Playwright build 1259 installed.
-- The previous canvas/`MediaStream` prototype was browser-checked before it was replaced with a URL-backed VP8 WebM. Rave compatibility of the file and site remains to be checked.
+- The previous canvas/`MediaStream` prototype was browser-checked before it was replaced with a URL-backed VP8 WebM. User confirmed Rave can open the site and detects a Kick stream as eligible; Rave's page URL resolver still reports `missing video metadata` for this Relay page and needs a fresh in-app check after the metadata tags deploy.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
 - Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Cloudflare Pages build, and real player detection in Rave.
