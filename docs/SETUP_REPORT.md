@@ -34,7 +34,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 ## Implemented setup and Phase 0 page
 
 - npm workspaces, exact package versions, `.npmrc`, `.gitignore`, Wrangler config, TypeScript strict mode, Biome config, Tailwind Vite plugin, shared tokens, config/copy placeholders, Pages `_headers`, `robots.txt`, docs placeholders, and `.dev.vars.example` are present.
-- `/` plays a 10-second VP8 WebM file with explicit container duration metadata from `/rave-test-v3.webm` in one standard `<video id="stage">`. The HTML also publishes Open Graph video metadata and Schema.org `VideoObject` JSON-LD, with a poster image, title, dimensions, duration, and direct content URL. The UI reports whether the browser loaded the media metadata.
+- `/` plays a 10-second VP8 WebM file with explicit container duration metadata from `/rave-test-v3.webm` in one standard `<video id="stage">`. The HTML also publishes Open Graph video metadata and Schema.org `VideoObject` JSON-LD, with a poster image, title, dimensions, duration, and direct content URL. `robots.txt` allows crawling and points to a sitemap. The UI reports whether the browser loaded the media metadata.
 - The same WebM can be uploaded to Google Drive and opened through Rave's Drive integration, bypassing Google Search discovery.
 - The test page allows search indexing. Google indexing is asynchronous and may take time after deployment.
 - No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.

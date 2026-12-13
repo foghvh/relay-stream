@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://relay-stream.pages.dev/sitemap.xml
