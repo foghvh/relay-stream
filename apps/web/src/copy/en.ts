@@ -20,14 +20,18 @@ export const copy = {
     pinHint: 'Use at least 8 characters.',
     remember: 'Remember on this device',
     continue: 'Continue',
+    showPin: 'Show PIN',
+    hidePin: 'Hide PIN',
   },
   viewerJoin: {
     eyebrow: 'JOIN A ROOM',
     title: 'Enter the room code.',
-    description: 'Ask the host for their six-character code.',
+    description:
+      'Enter the six-character room code shown on the Host screen. The host PIN is only for creating a room.',
     codeLabel: 'Room code',
     codePlaceholder: 'ABC123',
-    codeHint: 'Letters and numbers. Dashes are optional.',
+    codeHint:
+      'Use the six-character code shown by the host, not the host PIN. Dashes are optional.',
     nameLabel: 'Your name (optional)',
     namePlaceholder: 'Name shown to the host',
     join: 'Join room',
@@ -110,6 +114,8 @@ export const copy = {
     room_closed: 'The host closed this room.',
     rate_limited: 'Too many attempts. Wait a little and try again.',
     bad_message: 'The room received a message it could not use.',
+    service_not_configured:
+      'Host setup is incomplete. The Worker needs a secret named HOST_PIN.',
     service_unavailable: 'Relay could not create a room. Try again shortly.',
     connection_failed: 'Could not connect to the room. Check your connection.',
     capture_failed:

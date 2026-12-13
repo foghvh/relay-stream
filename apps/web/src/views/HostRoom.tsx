@@ -4,7 +4,15 @@ import {
   normalizeRoomCode,
   type ServerMessage,
 } from '@relay/shared';
-import { ArrowLeft, Copy, LockKeyhole, MonitorUp, Square } from 'lucide-react';
+import {
+  ArrowLeft,
+  Copy,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  MonitorUp,
+  Square,
+} from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { appConfig } from '../config/app.config';
 import { copy } from '../copy/en';
@@ -49,6 +57,7 @@ export function HostRoom({
   const [pin, setPin] = useState(
     () => localStorage.getItem('relay:hostPin') ?? '',
   );
+  const [showPin, setShowPin] = useState(false);
   const [remember, setRemember] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -166,7 +175,9 @@ export function HostRoom({
             ? copy.errors.bad_pin
             : body.error === 'rate_limited'
               ? copy.errors.rate_limited
-              : copy.errors.service_unavailable,
+              : body.error === 'service_not_configured'
+                ? copy.errors.service_not_configured
+                : copy.errors.service_unavailable,
         );
         return;
       }
@@ -339,19 +350,36 @@ export function HostRoom({
           <label className="field-label" htmlFor="host-pin">
             {copy.hostGate.pinLabel}
           </label>
-          <input
-            autoComplete="current-password"
-            className="text-input pin-input"
-            id="host-pin"
-            name="pin"
-            placeholder={copy.hostGate.pinPlaceholder}
-            type="password"
-            minLength={8}
-            maxLength={128}
-            value={pin}
-            onChange={(event) => setPin(event.target.value)}
-            required
-          />
+          <div className="pin-field">
+            <input
+              autoComplete="current-password"
+              className="text-input pin-input"
+              id="host-pin"
+              name="pin"
+              placeholder={copy.hostGate.pinPlaceholder}
+              type={showPin ? 'text' : 'password'}
+              minLength={8}
+              maxLength={128}
+              value={pin}
+              onChange={(event) => setPin(event.target.value)}
+              required
+            />
+            <button
+              aria-label={
+                showPin ? copy.hostGate.hidePin : copy.hostGate.showPin
+              }
+              className="pin-reveal-button"
+              onClick={() => setShowPin((visible) => !visible)}
+              title={showPin ? copy.hostGate.hidePin : copy.hostGate.showPin}
+              type="button"
+            >
+              {showPin ? (
+                <EyeOff aria-hidden="true" size={18} />
+              ) : (
+                <Eye aria-hidden="true" size={18} />
+              )}
+            </button>
+          </div>
           <p className="field-hint">{copy.hostGate.pinHint}</p>
           <label className="check-row">
             <input

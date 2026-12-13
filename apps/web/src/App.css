@@ -224,6 +224,32 @@ h1 {
 .pin-input {
   letter-spacing: 0.12em;
 }
+.pin-field {
+  position: relative;
+}
+.pin-field .pin-input {
+  padding-right: 3.25rem;
+}
+.pin-reveal-button {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  display: inline-flex;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: calc(var(--radius) - 0.3rem);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pin-reveal-button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
 .check-row {
   display: flex;
   min-height: 36px;
