@@ -1,6 +1,6 @@
-# Relay Pages response headers. Replace RELAY_WORKER_HOST before production deploy.
+# Relay Pages response headers.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' wss://RELAY_WORKER_HOST; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://relay-signal.pepeignacio105.workers.dev wss://relay-signal.pepeignacio105.workers.dev; font-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'
   Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer

@@ -44,4 +44,6 @@ npm exec --workspace @relay/signal -- wrangler deploy
 
 The Worker binds `ALLOWED_ORIGINS` to `https://relay-stream.pages.dev`. If the Pages hostname changes, update `apps/signal/wrangler.jsonc` and deploy again. Do not put Worker secrets into Pages build variables.
 
-Production room creation remains disabled until `HOST_PIN` is configured. TURN relay candidates remain unavailable until both TURN secrets are configured. The current web screens are not yet connected to this Worker; that integration is part of the later interface/WebRTC phases.
+The production build currently defaults to `https://relay-signal.pepeignacio105.workers.dev`; set the Cloudflare Pages build variable `VITE_SIGNAL_URL` only if you use a different Worker URL. Local Vite defaults to `http://127.0.0.1:8787` when the variable is absent.
+
+Production room creation currently returns `service_not_configured` until `HOST_PIN` is set. TURN relay candidates remain unavailable until both TURN secrets are configured. The current web flow uses the Worker API and signaling protocol; full two-viewer media still needs a real browser/Rave test.

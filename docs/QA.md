@@ -5,13 +5,15 @@
 - [ ] A second participant sees the same test video.
 - [ ] Confirm whether Rave embeds the page in an iframe.
 - [ ] Complete the end-to-end screen share and room controls after signaling and WebRTC are implemented.
+- [x] Playwright checks keep one `#stage` video mounted and cover Host/Watch navigation.
 
 ## Signaling Worker
 
 - [x] `/api/health` returns `{ "ok": true }` in Worker tests and local `wrangler dev`.
 - [x] Room creation rejects a missing Origin and remains disabled when the Host PIN secret is absent.
 - [x] Unknown and expired room codes return the same public status and error payload.
-- [ ] Verify host PIN success and failure throttling with private test secrets.
-- [x] Exercise host authentication, viewer approval, viewer role rejection, room lock/end-room, and identical public errors for unknown and expired rooms.
-- [ ] Exercise kick, reconnect token, full-room behavior, and room expiry alarm.
-- [ ] Deploy the Worker after Wrangler login and secrets are configured.
+- [ ] Verify successful room creation with a private Host PIN and TURN credentials.
+- [x] Exercise PIN rate limits, host authentication, viewer approval/reconnect/role rejection, room capacity/lock/end-room, expiry alarm, and identical public errors for unknown and expired rooms.
+- [ ] Exercise kick and heartbeat-timeout behavior.
+- [x] Deploy the Worker; verify its public health endpoint and leave room creation disabled until secrets are set.
+- [x] Production web build uses the deployed Worker URL by default; `VITE_SIGNAL_URL` can override it.

@@ -1,7 +1,9 @@
+import { runInDurableObject } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import type { WorkerEnv } from './env';
 import { sha256Hex } from './limits';
+import type { Room } from './room';
 
 const pagesOrigin = 'https://relay-stream.pages.dev';
 const worker = exports as unknown as {
@@ -81,6 +83,14 @@ describe('signal worker', () => {
     });
   });
 
+  it('enforces the configured failed-PIN rate limit binding', async () => {
+    const key = crypto.randomUUID();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await bindings.PIN_LIMITER.limit({ key })).success).toBe(true);
+    }
+    expect((await bindings.PIN_LIMITER.limit({ key })).success).toBe(false);
+  });
+
   it('returns the same public error for a missing code and an expired room', async () => {
     const code = '234567';
     const stub = bindings.ROOMS.get(bindings.ROOMS.idFromName(code));
@@ -94,6 +104,25 @@ describe('signal worker', () => {
       }),
     });
     expect(initialize.status).toBe(201);
+    await runInDurableObject<Room>(stub, async (_instance, state) => {
+      await state.storage.put('room', {
+        createdAt: Date.now() - 10_000,
+        expiresAt: Date.now() - 1,
+        hostKeyHash: '0'.repeat(64),
+        closedAt: null,
+        hostOfflineSince: null,
+        live: false,
+        locked: false,
+        privateMode: true,
+        askFirst: true,
+        maxViewers: 6,
+      });
+      const instance = _instance;
+      await instance.alarm();
+      const room = await state.storage.get<{ closedAt: number | null }>('room');
+      if (!room || room.closedAt === null)
+        throw new Error('Room expiry alarm did not close the room.');
+    });
 
     const request = (roomCode: string) =>
       worker.default.fetch(
@@ -169,6 +198,9 @@ describe('signal worker', () => {
     const hostWelcomePromise = nextSocketMessage(host);
     host.send(JSON.stringify({ v: 1, type: 'hello', role: 'host', hostKey }));
     expect((await hostWelcomePromise).type).toBe('welcome');
+    const pongPromise = nextSocketMessageOfType(host, 'pong');
+    host.send(JSON.stringify({ v: 1, type: 'ping', at: 123 }));
+    expect(await pongPromise).toEqual({ v: 1, type: 'pong', at: 123 });
 
     const viewer = await openRoomSocket(stub);
     const viewerWelcomePromise = nextSocketMessage(viewer);
@@ -199,8 +231,33 @@ describe('signal worker', () => {
       allowed: true,
     });
 
-    const viewerErrorPromise = nextSocketMessageOfType(viewer, 'error');
-    viewer.send(
+    const originalViewerId = String(viewerWelcome.viewerId);
+    const viewerToken = String(viewerWelcome.viewerToken);
+    const viewerLeftPromise = nextSocketMessageOfType(host, 'viewer-left');
+    viewer.close();
+    await viewerLeftPromise;
+
+    const reconnectedViewer = await openRoomSocket(stub);
+    const reconnectWelcomePromise = nextSocketMessage(reconnectedViewer);
+    const viewerJoinedPromise = nextSocketMessageOfType(host, 'viewer-joined');
+    reconnectedViewer.send(
+      JSON.stringify({
+        v: 1,
+        type: 'hello',
+        role: 'viewer',
+        name: 'Guest',
+        viewerToken,
+      }),
+    );
+    const reconnectWelcome = await reconnectWelcomePromise;
+    expect(reconnectWelcome.viewerId).toBe(originalViewerId);
+    expect((await viewerJoinedPromise).viewerId).toBe(originalViewerId);
+
+    const viewerErrorPromise = nextSocketMessageOfType(
+      reconnectedViewer,
+      'error',
+    );
+    reconnectedViewer.send(
       JSON.stringify({
         v: 1,
         type: 'offer',
@@ -223,6 +280,7 @@ describe('signal worker', () => {
         locked: true,
         askFirst: true,
         maxViewers: 6,
+        privateMode: true,
       }),
     );
     expect((await lockedStatePromise).roomState).toMatchObject({
@@ -249,7 +307,62 @@ describe('signal worker', () => {
     expect(closedRoom.status).toBe(404);
     expect(await closedRoom.json()).toEqual({ error: 'bad_code' });
     host.close();
-    viewer.close();
+    reconnectedViewer.close();
     lockedViewer.close();
+  });
+
+  it('rejects additional viewers when the room reaches its configured capacity', async () => {
+    const code = '56789A';
+    const hostKey = 'r'.repeat(32);
+    const stub = bindings.ROOMS.get(bindings.ROOMS.idFromName(code));
+    const initialize = await stub.fetch('https://relay.internal/initialize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1_000,
+        hostKeyHash: await sha256Hex(hostKey),
+      }),
+    });
+    expect(initialize.status).toBe(201);
+
+    const host = await openRoomSocket(stub);
+    const hostWelcome = nextSocketMessage(host);
+    host.send(JSON.stringify({ v: 1, type: 'hello', role: 'host', hostKey }));
+    await hostWelcome;
+    const statePromise = nextSocketMessageOfType(host, 'room-state');
+    host.send(
+      JSON.stringify({
+        v: 1,
+        type: 'room-update',
+        live: false,
+        locked: false,
+        askFirst: false,
+        maxViewers: 1,
+        privateMode: true,
+      }),
+    );
+    await statePromise;
+
+    const firstViewer = await openRoomSocket(stub);
+    const firstWelcome = nextSocketMessage(firstViewer);
+    firstViewer.send(
+      JSON.stringify({ v: 1, type: 'hello', role: 'viewer', name: 'One' }),
+    );
+    expect((await firstWelcome).type).toBe('welcome');
+
+    const fullViewer = await openRoomSocket(stub);
+    const fullError = nextSocketMessageOfType(fullViewer, 'error');
+    fullViewer.send(
+      JSON.stringify({ v: 1, type: 'hello', role: 'viewer', name: 'Two' }),
+    );
+    expect(await fullError).toEqual({
+      v: 1,
+      type: 'error',
+      code: 'room_full',
+    });
+    host.close();
+    firstViewer.close();
+    fullViewer.close();
   });
 });

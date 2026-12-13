@@ -8,4 +8,15 @@ export default defineConfig({
       wrangler: { configPath: './apps/signal/wrangler.jsonc' },
     }),
   ],
+  test: {
+    include: ['**/*.{test,spec}.?(c|m)[jt]s?(x)'],
+    exclude: [
+      'e2e/**',
+      '**/node_modules/**',
+      '**/.git/**',
+      '**/dist/**',
+      '**/test-results/**',
+      '**/playwright-report/**',
+    ],
+  },
 });

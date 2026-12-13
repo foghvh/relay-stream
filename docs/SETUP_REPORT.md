@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects the deployed Relay test media. Phase 2 signaling is implemented locally and passes its current automated checks; production Worker deployment is waiting for private Cloudflare secrets. WebRTC and the remaining product phases are not complete.
+Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confirmed Rave detects the deployed Relay test media. The signaling Worker is deployed, and the first host/viewer WebRTC flows are implemented locally; automated checks pass. Room creation waits for private Cloudflare secrets. Real two-viewer media and the remaining product phases are not complete.
 
 ## Environment and repository
 
@@ -16,6 +16,8 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Git remote: `https://github.com/foghvh/relay-stream.git`; branch `main` tracks `origin/main`
 - Phase 0 and setup changes were pushed to GitHub on `main` in commit `4385d55`.
 - Wrangler browser login: complete; `wrangler whoami` confirms an account (step B)
+- Worker deployed: `https://relay-signal.pepeignacio105.workers.dev`; health endpoint verified `{ "ok": true }`.
+- Room creation safely remains disabled until `HOST_PIN` is configured; TURN credentials are also not configured yet.
 
 ## Installed direct dependencies (exact versions)
 
@@ -47,6 +49,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Added Wrangler Durable Object and Rate Limiting bindings. Current limits are 5 failed PIN attempts, 8 room creates, and 24 joins per minute. Cloudflare's built-in limiter is approximate and per location; the plan's 10-minute PIN cooldown is not yet guaranteed by this configuration.
 - Added Worker runtime integration tests. No secrets are checked in; without `HOST_PIN`, room creation deliberately returns `service_not_configured`.
 - Rave discovery gate passed. Playback control behavior and the second participant still need manual confirmation.
+- Added host room creation, room code, screen capture, share controls, viewer join/reconnect token handling, Rave video stream attachment, and the initial WebRTC offer/answer/ICE pipeline. Production builds default to the deployed Worker URL; `VITE_SIGNAL_URL` can override it.
 
 ## Verification completed
 
@@ -54,7 +57,8 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - `npm run typecheck`: passed for shared, Worker, and web.
 - `npm run build`: passed; output at `apps/web/dist`.
 - `npm run lint`: passed with Biome 2.6.11.
-- `npm run test`: 8 tests passed (shared protocol and Worker integration, including invalid host key, viewer approval, viewer role rejection, room lock/end, and unknown/expired code behavior).
+- `npm run test`: 10 tests passed (shared protocol and Worker integration, including PIN rate limits, invalid host key, viewer approval/reconnect/role rejection, room capacity/lock/end, expiry alarm, and unknown/expired code behavior).
+- `npm run e2e`: 2 Playwright checks passed for the Home/Host/Watch navigation and the single-video Rave test route.
 - Phase 2 checks: `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` passed. `wrangler deploy --dry-run` accepted the Worker configuration and listed the Durable Object and three Rate Limiting bindings. Local `wrangler dev` responded `{ "ok": true }` at `/api/health`.
 - `npm audit --omit=dev`: 0 production dependency vulnerabilities.
 - `npm audit`: 0 vulnerabilities.
@@ -62,7 +66,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Still pending: `HOST_PIN` and TURN secrets, a production Worker deployment, app-to-Worker integration, Worker tests for reconnect tokens, full-room behavior, and alarm expiry, Rave play/pause and second-viewer checks, and the real screen share after WebRTC is implemented.
+- Still pending: `HOST_PIN` and TURN secrets, a two-viewer media test, Worker kick/heartbeat-timeout tests, Rave play/pause and second-viewer checks, and remaining UI, recovery, debug, and hardening phases.
 
 ## Changes from the plans and issues resolved
 
@@ -77,7 +81,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 
 1. Generate a Cloudflare TURN key and choose a strong Host PIN, then enter them locally with `wrangler secret put` or in the ignored `apps/signal/.dev.vars` file (steps D/E). Never send either value in chat.
 2. Decide whether to install gitleaks through a system package manager; the plan requires approval first.
-4. Rave detection is confirmed. Continue with playback synchronization and second-viewer tests when the signaling and WebRTC flow is available.
+3. Rave detection is confirmed. Continue with playback synchronization and second-viewer tests when the signaling and WebRTC flow is available.
 
 ## Cloudflare Pages values for this monorepo
 

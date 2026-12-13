@@ -21,6 +21,7 @@ import { generateIceServers } from './turn';
 const ROOM_KEY = 'room';
 const HOST_GRACE_MS = 2 * 60 * 1_000;
 const HANDSHAKE_MS = 5_000;
+const HEARTBEAT_TIMEOUT_MS = 45_000;
 const encoder = new TextEncoder();
 
 type PeerAttachment = {
@@ -31,6 +32,7 @@ type PeerAttachment = {
   tokenHash?: string;
   approved?: boolean;
   connectedAt: number;
+  lastPingAt?: number;
 };
 
 type RoomRecord = {
@@ -41,6 +43,7 @@ type RoomRecord = {
   hostOfflineSince: number | null;
   live: boolean;
   locked: boolean;
+  privateMode: boolean;
   askFirst: boolean;
   maxViewers: number;
 };
@@ -126,6 +129,13 @@ export class Room extends DurableObject<TurnEnv> {
         peer.attachment.connectedAt + HANDSHAKE_MS <= now
       ) {
         this.close(peer.socket, 1008, 'Handshake timeout.');
+      } else if (
+        peer.attachment.authenticated &&
+        (peer.attachment.lastPingAt ?? peer.attachment.connectedAt) +
+          HEARTBEAT_TIMEOUT_MS <=
+          now
+      ) {
+        this.close(peer.socket, 4005, 'Heartbeat timeout.');
       }
     }
     room = (await this.getRoom()) ?? room;
@@ -179,6 +189,7 @@ export class Room extends DurableObject<TurnEnv> {
         hostOfflineSince: null,
         live: false,
         locked: false,
+        privateMode: true,
         askFirst: true,
         maxViewers: 6,
       };
@@ -233,6 +244,7 @@ export class Room extends DurableObject<TurnEnv> {
         role: 'host',
         viewerId: 'host',
         connectedAt: Date.now(),
+        lastPingAt: Date.now(),
       });
       room.hostOfflineSince = null;
       await this.saveRoom(room);
@@ -310,6 +322,7 @@ export class Room extends DurableObject<TurnEnv> {
       tokenHash,
       approved,
       connectedAt: Date.now(),
+      lastPingAt: Date.now(),
     });
     await this.ctx.storage.put<ViewerSession>(`viewer:${tokenHash}`, {
       viewerId,
@@ -376,7 +389,9 @@ export class Room extends DurableObject<TurnEnv> {
     }
 
     if (message.type === 'ping') {
+      this.attach(socket, { ...peer, lastPingAt: Date.now() });
       this.send(socket, { v: PROTOCOL_VERSION, type: 'pong', at: message.at });
+      await this.scheduleAlarm(room);
       return;
     }
     if (host && message.type === 'room-update') {
@@ -384,6 +399,7 @@ export class Room extends DurableObject<TurnEnv> {
       room.locked = message.locked;
       room.askFirst = message.askFirst;
       room.maxViewers = message.maxViewers;
+      room.privateMode = message.privateMode;
       await this.saveRoom(room);
       await this.broadcastRoomState(room);
       return;
@@ -622,6 +638,7 @@ export class Room extends DurableObject<TurnEnv> {
       viewerCount: peers.filter((peer) => peer.attachment.role === 'viewer')
         .length,
       locked: room.locked,
+      privateMode: room.privateMode,
     };
   }
 
@@ -648,6 +665,11 @@ export class Room extends DurableObject<TurnEnv> {
     for (const peer of this.getPeers()) {
       if (!peer.attachment.authenticated) {
         deadlines.push(peer.attachment.connectedAt + HANDSHAKE_MS);
+      } else {
+        deadlines.push(
+          (peer.attachment.lastPingAt ?? peer.attachment.connectedAt) +
+            HEARTBEAT_TIMEOUT_MS,
+        );
       }
     }
     await this.ctx.storage.setAlarm(Math.min(...deadlines));

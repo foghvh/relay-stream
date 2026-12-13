@@ -103,7 +103,6 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: z.literal(PROTOCOL_VERSION),
     type: z.literal('refresh'),
-    viewerId: z.string().min(8).max(64),
   }),
   z.object({
     v: z.literal(PROTOCOL_VERSION),
@@ -117,6 +116,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     locked: z.boolean(),
     askFirst: z.boolean(),
     maxViewers: z.number().int().min(1).max(6),
+    privateMode: z.boolean(),
   }),
   z.object({
     v: z.literal(PROTOCOL_VERSION),
@@ -136,6 +136,7 @@ export const RoomStateSchema = z.object({
   hostOnline: z.boolean(),
   viewerCount: z.number().int().nonnegative(),
   locked: z.boolean(),
+  privateMode: z.boolean(),
 });
 
 export const IceServerSchema = z.object({

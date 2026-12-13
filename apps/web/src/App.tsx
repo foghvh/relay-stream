@@ -1,15 +1,19 @@
-import { type SyntheticEvent, useState } from 'react';
+import { type SyntheticEvent, useRef, useState } from 'react';
 import './App.css';
 import { copy } from './copy/en';
 import { Home } from './views/Home';
-import { HostGate } from './views/HostGate';
-import { ViewerJoin } from './views/ViewerJoin';
+import { HostRoom } from './views/HostRoom';
+import { ViewerRoom } from './views/ViewerRoom';
 
 type Screen = 'home' | 'host' | 'viewer';
 
 function App() {
   const [screen, setScreen] = useState<Screen>('home');
+  const [stageMode, setStageMode] = useState<'background' | 'host' | 'viewer'>(
+    'background',
+  );
   const [videoStatus, setVideoStatus] = useState<string>(copy.test.loading);
+  const stageRef = useRef<HTMLVideoElement>(null);
   const raveTest =
     new URLSearchParams(window.location.search).get('rave-test') === '1';
 
@@ -23,8 +27,9 @@ function App() {
   return (
     <main className="shell">
       <video
+        ref={stageRef}
         id="stage"
-        className={`stage${raveTest ? ' stage-test' : ' stage-background'}`}
+        className={`stage${raveTest ? ' stage-test' : ` stage-${stageMode}`}`}
         src="/rave-test-v3.webm"
         poster="/rave-test-poster.png"
         preload="metadata"
@@ -55,9 +60,19 @@ function App() {
               onWatch={() => setScreen('viewer')}
             />
           )}
-          {screen === 'host' && <HostGate onBack={() => setScreen('home')} />}
+          {screen === 'host' && (
+            <HostRoom
+              onBack={() => setScreen('home')}
+              onStageModeChange={setStageMode}
+              stageRef={stageRef}
+            />
+          )}
           {screen === 'viewer' && (
-            <ViewerJoin onBack={() => setScreen('home')} />
+            <ViewerRoom
+              onBack={() => setScreen('home')}
+              onStageModeChange={setStageMode}
+              stageRef={stageRef}
+            />
           )}
         </div>
       )}
