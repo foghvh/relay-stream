@@ -14,9 +14,11 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - Project directory: `outputs/relay`
 - Cloudflare account: user confirmed it exists (step A)
 - Git remote: `https://github.com/foghvh/relay-stream.git`; branch `main` tracks `origin/main`
+- Latest source commit: `f3d868d` (`test: cover kicks and heartbeat expiry`); Pages production deployment for this commit is Active.
 - Phase 0 and setup changes were pushed to GitHub on `main` in commit `4385d55`.
 - Wrangler browser login: complete; `wrangler whoami` confirms an account (step B)
 - Worker deployed: `https://relay-signal.pepeignacio105.workers.dev`; health endpoint verified `{ "ok": true }`.
+- Latest Worker version: `61c60ee8-89a6-46dc-aa76-57e1a50b5517`; public `/api/health` returns `{ "ok": true }`.
 - Room creation safely remains disabled until `HOST_PIN` is configured; TURN credentials are also not configured yet.
 
 ## Installed direct dependencies (exact versions)
@@ -58,7 +60,7 @@ Status: Phase -1 setup and Phase 1 are complete. Phase 0 passed: the user confir
 - `npm run typecheck`: passed for shared, Worker, and web.
 - `npm run build`: passed; output at `apps/web/dist`.
 - `npm run lint`: passed with Biome 2.6.11.
-- `npm run test`: 10 tests passed (shared protocol and Worker integration, including PIN rate limits, invalid host key, viewer approval/reconnect/role rejection, room capacity/lock/end, expiry alarm, and unknown/expired code behavior).
+- `npm run test`: 12 tests passed (shared protocol and Worker integration, including PIN rate limits, invalid host key, viewer approval/reconnect/role rejection, kick and kicked-token rejection, heartbeat timeout cleanup, room capacity/lock/end, expiry alarm, and unknown/expired code behavior).
 - `npm run e2e`: 2 Playwright checks passed for the Home/Host/Watch navigation and the single-video Rave test route.
 - The same 2 Playwright checks passed against the live `https://relay-stream.pages.dev` deployment. Its CSP includes the deployed Worker HTTPS/WSS origins. User manually confirmed that Rave detects Relay and its media as eligible; this confirms discovery, not playback between two participants.
 - Phase 2 checks: `npm run typecheck`, `npm run lint`, `npm run test`, and `npm run build` passed. `wrangler deploy --dry-run` accepted the Worker configuration and listed the Durable Object and three Rate Limiting bindings. Local `wrangler dev` responded `{ "ok": true }` at `/api/health`.
