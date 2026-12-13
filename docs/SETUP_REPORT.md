@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Host: Windows 10 Enterprise LTSC 2021 (10.0.19044) / PowerShell
-Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Phase 0 test page is implemented, locally verified, and pushed to GitHub; Cloudflare Pages deployment and the real Rave check are pending.
+Status: Phase -1 setup is complete except account-bound Worker checks. Phase 0 page is deployed and user-confirmed as detected by Rave. Phase 1 entry screens are implemented; signaling and WebRTC are not yet implemented.
 
 ## Environment and repository
 
@@ -13,7 +13,7 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - Free disk at start: approximately 104 GB
 - Project directory: `outputs/relay`
 - Cloudflare account: user confirmed it exists (step A)
-- Git remote: `https://github.com/foghvh/rave-stream.git`; branch `main` tracks `origin/main`
+- Git remote: `https://github.com/foghvh/relay-stream.git`; branch `main` tracks `origin/main`
 - Phase 0 and setup changes were pushed to GitHub on `main` in commit `4385d55`.
 - Wrangler browser login: pending (step B)
 
@@ -37,6 +37,8 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - `/` plays a 10-second VP8 WebM file with explicit container duration metadata from `/rave-test-v3.webm` in one standard `<video id="stage">`. The HTML also publishes Open Graph video metadata and Schema.org `VideoObject` JSON-LD, with a poster image, title, dimensions, duration, and direct content URL. `robots.txt` allows crawling and points to a sitemap. The UI reports whether the browser loaded the media metadata.
 - The same WebM can be uploaded to Google Drive and opened through Rave's Drive integration, bypassing Google Search discovery.
 - The test page allows search indexing. Google indexing is asynchronous and may take time after deployment.
+- The user confirmed Rave detects the deployed page and offers its media as eligible. Playback synchronization with another viewer is not yet tested.
+- The home, host PIN gate, and viewer room-code entry screens are now implemented as the Phase 1 visual shell. Actions do not create rooms yet.
 - No Worker signaling, Durable Object class, or real screen-sharing pipeline is implemented yet.
 
 ## Verification completed
@@ -48,10 +50,10 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - `npm run test`: 1 smoke test passed.
 - `npm audit`: 0 vulnerabilities.
 - `npx playwright --version`: 1.66.0; Chromium 160.0.8195.19 / Playwright build 1259 installed.
-- The previous canvas/`MediaStream` prototype was browser-checked before it was replaced with a URL-backed VP8 WebM. User confirmed Rave can open the site and detects a Kick stream as eligible; Rave's page URL resolver still reports `missing video metadata` for this Relay page and needs a fresh in-app check after the metadata tags deploy.
+- The previous canvas/`MediaStream` prototype was replaced with a URL-backed VP8 WebM. The user confirmed Rave detects the Relay page and its test media as eligible. No Plan B was needed. A second-viewer playback test is still pending.
 - `npm exec --workspace @relay/signal -- wrangler --version`: 4.173.1.
 - `.dev.vars` and `.env` remain ignored and are not tracked.
-- Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Cloudflare Pages build, and real player detection in Rave.
+- Still pending: Wrangler account login / `whoami`, local Worker health endpoint, Rave play/pause and second-viewer checks, and the real screen share after signaling and WebRTC are implemented.
 
 ## Changes from the plans and issues resolved
 
@@ -82,4 +84,3 @@ Status: Phase -1 sections 1–7 completed except account-bound Worker checks. Ph
 - Build variables: none for the static site
 
 Do not create a Worker deployment from the current `apps/signal` stub. The Worker must be implemented and configured after the Rave gate; its runtime secrets are not Pages build variables.
-

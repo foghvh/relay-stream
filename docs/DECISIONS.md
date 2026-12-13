@@ -4,4 +4,4 @@
 - BoardUI: use the available `modal` component if a dialog is needed; the requested `dialog` slug is absent. No copied components until the UI phase.
 - beUI: `otp-input` and `animated-toast-stack` are available; defer copying until the UI phase and shadcn configuration.
 - Wrangler: the current Cloudflare docs list Windows 11 as supported; this machine is Windows 10 LTSC 2021, so local Worker runtime support remains unverified.
-- Rave video detection: not tested; Phase 0 must pass before implementing signaling or WebRTC.
+- Rave video detection: user confirmed on 2026-12-13 that the deployed Relay page is detected and offered as eligible media. Keep the single, URL-backed `<video id="stage">`; do not implement the MSE Plan B. Playback controls and a second viewer still need manual confirmation before the media path is considered fully validated.
