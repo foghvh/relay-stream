@@ -269,7 +269,9 @@ export function HostRoom({
             stream,
           );
           const hlsBase = hlsBaseUrl.trim().replace(/\/$/, '');
-          setHlsUrl(`${hlsBase}/${path}/index.m3u8`);
+          // MediaMTX serves its browser player at the path itself; the raw
+          // index.m3u8 URL opens a native HLS player that Rave may not detect.
+          setHlsUrl(`${hlsBase}/${path}`);
           localStorage.setItem('relay:whipBaseUrl', whipBaseUrl.trim());
           localStorage.setItem('relay:hlsBaseUrl', hlsBase);
         } catch (caught) {
