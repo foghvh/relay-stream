@@ -3,6 +3,8 @@ logLevel: info
 
 rtsp: false
 rtmp: false
+srt: false
+moq: false
 hls: true
 hlsAddress: :8888
 hlsAllowOrigins: ["*"]

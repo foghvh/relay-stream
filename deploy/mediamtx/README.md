@@ -4,7 +4,7 @@ This runs MediaMTX on the host PC. Relay publishes the selected screen to it ove
 
 ## Same-Wi-Fi test
 
-1. Start `start-mediamtx.ps1` in PowerShell and keep its window open. If Windows Firewall asks, allow access on **Private networks only**.
+1. Double-click `start-mediamtx.cmd` (or run it from CMD) and keep its window open. If Windows Firewall asks, allow access on **Private networks only**. Opening the `.ps1` itself usually opens it in an editor; do not paste its PowerShell code into CMD.
 2. Copy one of the `http://<PC-LAN-IP>:8888` addresses printed in that window.
 3. Open Relay on the PC, create a room, enable **Publish HLS to local MediaMTX**, enter that address as the HLS base URL, then share the screen.
 4. Copy the HLS link Relay shows. Open that link on the phone while it is on the same Wi-Fi, or paste it into Rave and see if Rave recognizes the live HLS source.
