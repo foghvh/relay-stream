@@ -34,10 +34,10 @@ function App() {
         ref={stageRef}
         id="stage"
         className={`stage${raveTest ? ' stage-test' : ` stage-${stageMode}`}`}
-        src="/rave-test-v3.webm"
-        poster="/rave-test-poster.png"
-        preload="metadata"
-        autoPlay
+        src={raveTest ? '/rave-test-v3.webm' : undefined}
+        poster={raveTest ? '/rave-test-poster.png' : undefined}
+        preload={raveTest ? 'metadata' : 'none'}
+        autoPlay={raveTest}
         loop
         muted
         playsInline
