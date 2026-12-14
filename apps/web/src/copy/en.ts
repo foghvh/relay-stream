@@ -52,6 +52,8 @@ export const copy = {
     copyHlsUrl: 'Copy Rave link',
     hlsCopied: 'Rave link copied.',
     hlsPublishFailed: 'HLS publishing failed. Check MediaMTX and its URLs.',
+    hlsNeedsHttps:
+      'The HLS base must be a public HTTPS address. The 192.168.x.x address only works on your Wi-Fi.',
     copied: 'Room code copied.',
     inviteCopied: 'Invite link copied.',
     connected: 'Signaling connected',

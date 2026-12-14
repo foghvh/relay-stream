@@ -24,6 +24,10 @@ function App() {
     'rave-live',
   );
   const raveLiveUrl = getRaveLiveUrl();
+  const displayedVideoStatus =
+    raveLiveRequested && !raveLiveUrl
+      ? 'Player not loaded: the HLS URL must be public HTTPS and end in .m3u8.'
+      : videoStatus;
 
   useEffect(() => {
     const video = stageRef.current;
@@ -128,7 +132,7 @@ function App() {
                 : copy.test.description}
           </p>
           <p className="status">
-            <span className="live-dot" /> {videoStatus}
+            <span className="live-dot" /> {displayedVideoStatus}
           </p>
         </section>
       ) : (

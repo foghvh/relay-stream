@@ -262,13 +262,18 @@ export function HostRoom({
       if (publishHls) {
         setHlsError('');
         try {
+          const hlsBase = hlsBaseUrl.trim().replace(/\/$/, '');
+          const parsedHlsBase = new URL(hlsBase);
+          if (parsedHlsBase.protocol !== 'https:') {
+            setHlsError(copy.hostRoom.hlsNeedsHttps);
+            return;
+          }
           const path = crypto.randomUUID().replaceAll('-', '');
           whipRef.current = await WhipPublisher.start(
             whipBaseUrl.trim(),
             path,
             stream,
           );
-          const hlsBase = hlsBaseUrl.trim().replace(/\/$/, '');
           // Route Rave through Relay's own page, which embeds the HLS manifest
           // as a video element and exposes standard video metadata.
           const manifestUrl = `${hlsBase}/${path}/index.m3u8`;
