@@ -47,7 +47,8 @@ export const copy = {
       'Start deploy/mediamtx/start-mediamtx.ps1 on this PC. Use its WHIP URL here and a public HTTPS HLS address reachable from Rave.',
     whipUrl: 'MediaMTX WHIP base URL (this PC)',
     hlsUrl: 'MediaMTX public HTTPS base URL',
-    hlsReady: 'Relay player page ready. Paste this link into Rave.',
+    hlsReady:
+      'Use this Rave link, not the room invite link. It opens the live video player.',
     copyHlsUrl: 'Copy Rave link',
     hlsCopied: 'Rave link copied.',
     hlsPublishFailed: 'HLS publishing failed. Check MediaMTX and its URLs.',

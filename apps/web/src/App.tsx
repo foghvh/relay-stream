@@ -26,6 +26,36 @@ function App() {
   const raveLiveUrl = getRaveLiveUrl();
 
   useEffect(() => {
+    const video = stageRef.current;
+    if (!raveLiveUrl || !video) return;
+
+    let disposed = false;
+    let destroyPlayer = () => {};
+    void import('hls.js').then(({ default: Hls }) => {
+      if (disposed) return;
+      if (Hls.isSupported()) {
+        const hls = new Hls({ lowLatencyMode: true });
+        hls.loadSource(raveLiveUrl);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          if (data.fatal) setVideoStatus(copy.test.loadError);
+        });
+        destroyPlayer = () => hls.destroy();
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = raveLiveUrl;
+      } else {
+        setVideoStatus(copy.test.loadError);
+      }
+    });
+    return () => {
+      disposed = true;
+      destroyPlayer();
+      video.removeAttribute('src');
+      video.load();
+    };
+  }, [raveLiveUrl]);
+
+  useEffect(() => {
     if (!raveLiveUrl) return;
 
     document.title = 'Relay Live';
@@ -73,10 +103,10 @@ function App() {
         ref={stageRef}
         id="stage"
         className={`stage${raveTest ? ' stage-test' : raveLiveUrl ? ' stage-live' : ` stage-${stageMode}`}`}
-        src={raveTest ? '/rave-test-v3.webm' : raveLiveUrl ?? undefined}
+        src={raveTest ? '/rave-test-v3.webm' : undefined}
         poster={raveTest ? '/rave-test-poster.png' : undefined}
         preload={raveTest || raveLiveUrl ? 'metadata' : 'none'}
-        autoPlay={raveTest}
+        autoPlay={raveTest || Boolean(raveLiveUrl)}
         loop
         muted={raveTest}
         playsInline
