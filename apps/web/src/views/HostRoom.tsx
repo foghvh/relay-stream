@@ -535,7 +535,7 @@ export function HostRoom({
                 className="text-input"
                 id="hls-base-url"
                 inputMode="url"
-                placeholder="http://192.168.1.20:8888"
+                placeholder="https://stream.example.com"
                 spellCheck={false}
                 value={hlsBaseUrl}
                 onChange={(event) => setHlsBaseUrl(event.target.value)}
