@@ -1,13 +1,22 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  type AvatarId,
+  type ChatMessage,
   type ClientMessage,
   ClientMessageSchema,
   type IceServer,
+  MAX_CHAT_HISTORY,
   MAX_MESSAGE_BYTES,
+  MAX_QUEUE_ITEMS,
+  type Participant,
+  type PlaybackState,
   PROTOCOL_VERSION,
+  type QueueItem,
+  type QueueState,
   type RoomState,
   type ServerMessage,
   ServerMessageSchema,
+  sanitizeYouTubeThumbnailUrl,
 } from '@relay/shared';
 import type { TurnEnv } from './env';
 import {
@@ -19,9 +28,14 @@ import {
 import { generateIceServers, STUN_ONLY_ICE_SERVERS } from './turn';
 
 const ROOM_KEY = 'room';
+const CHAT_KEY = 'chat';
+const QUEUE_KEY = 'queue';
+const PLAYBACK_KEY = 'playback';
 const HOST_GRACE_MS = 2 * 60 * 1_000;
 const HANDSHAKE_MS = 5_000;
 const HEARTBEAT_TIMEOUT_MS = 45_000;
+const CHAT_WINDOW_MS = 10_000;
+const CHAT_MAX_IN_WINDOW = 8;
 const encoder = new TextEncoder();
 
 type PeerAttachment = {
@@ -29,10 +43,13 @@ type PeerAttachment = {
   role?: 'host' | 'viewer';
   viewerId?: string;
   name?: string;
+  avatarId?: AvatarId;
   tokenHash?: string;
   approved?: boolean;
   connectedAt: number;
   lastPingAt?: number;
+  chatWindowStart?: number;
+  chatWindowCount?: number;
 };
 
 type RoomRecord = {
@@ -46,6 +63,7 @@ type RoomRecord = {
   privateMode: boolean;
   askFirst: boolean;
   maxViewers: number;
+  chatSeq?: number;
 };
 
 type ViewerSession = {
@@ -155,8 +173,15 @@ export class Room extends DurableObject<TurnEnv> {
         this.close(socket, 4000, code);
       }
       const kickedTokens = await this.ctx.storage.list({ prefix: 'kicked:' });
-      if (kickedTokens.size > 0)
-        await this.ctx.storage.delete([...kickedTokens.keys()]);
+      const viewerTokens = await this.ctx.storage.list({ prefix: 'viewer:' });
+      const toDelete = [
+        CHAT_KEY,
+        QUEUE_KEY,
+        PLAYBACK_KEY,
+        ...kickedTokens.keys(),
+        ...viewerTokens.keys(),
+      ];
+      if (toDelete.length > 0) await this.ctx.storage.delete(toDelete);
       return;
     }
 
@@ -242,10 +267,14 @@ export class Room extends DurableObject<TurnEnv> {
         if (peer.socket !== socket && peer.attachment.role === 'host')
           this.close(peer.socket, 4001, 'Host reconnected.');
       }
+      const hostName = message.name?.trim().slice(0, 24) || 'Host';
+      const hostAvatar: AvatarId = message.avatarId ?? 'spark';
       this.attach(socket, {
         authenticated: true,
         role: 'host',
         viewerId: 'host',
+        name: hostName,
+        avatarId: hostAvatar,
         connectedAt: Date.now(),
         lastPingAt: Date.now(),
       });
@@ -258,12 +287,20 @@ export class Room extends DurableObject<TurnEnv> {
       } catch {
         iceServers = STUN_ONLY_ICE_SERVERS;
       }
+      const [chatHistory, queue, playback] = await Promise.all([
+        this.getChat(),
+        this.getQueue(),
+        this.getPlayback(),
+      ]);
       this.send(socket, {
         v: PROTOCOL_VERSION,
         type: 'welcome',
         viewerId: 'host',
         iceServers,
         roomState: await this.roomState(room),
+        chatHistory,
+        queue,
+        playback,
       });
       await this.broadcastRoomState(room);
       for (const peer of this.getPeers()) {
@@ -276,6 +313,7 @@ export class Room extends DurableObject<TurnEnv> {
             type: 'join-request',
             viewerId: peer.attachment.viewerId ?? '',
             name: peer.attachment.name ?? 'Guest',
+            avatarId: peer.attachment.avatarId,
           });
         }
       }
@@ -324,11 +362,13 @@ export class Room extends DurableObject<TurnEnv> {
     const tokenHash = await sha256Hex(viewerToken);
     const approved = priorSession?.approved ?? !room.askFirst;
     const name = message.name?.trim().slice(0, 24) || 'Guest';
+    const avatarId: AvatarId = message.avatarId ?? 'wave';
     this.attach(socket, {
       authenticated: true,
       role: 'viewer',
       viewerId,
       name,
+      avatarId,
       tokenHash,
       approved,
       connectedAt: Date.now(),
@@ -346,6 +386,9 @@ export class Room extends DurableObject<TurnEnv> {
     } catch {
       iceServers = STUN_ONLY_ICE_SERVERS;
     }
+    const [chatHistory, queue, playback] = approved
+      ? await Promise.all([this.getChat(), this.getQueue(), this.getPlayback()])
+      : [[], this.emptyQueue(), this.emptyPlayback()];
     this.send(socket, {
       v: PROTOCOL_VERSION,
       type: 'welcome',
@@ -353,6 +396,9 @@ export class Room extends DurableObject<TurnEnv> {
       viewerToken,
       iceServers,
       roomState: await this.roomState(room),
+      chatHistory,
+      queue,
+      playback,
     });
 
     const host = this.getPeers().find(
@@ -365,6 +411,7 @@ export class Room extends DurableObject<TurnEnv> {
           type: 'viewer-joined',
           viewerId,
           name,
+          avatarId,
         });
     } else if (host) {
       this.send(host.socket, {
@@ -372,6 +419,7 @@ export class Room extends DurableObject<TurnEnv> {
         type: 'join-request',
         viewerId,
         name,
+        avatarId,
       });
     }
     await this.broadcastRoomState(room);
@@ -404,7 +452,36 @@ export class Room extends DurableObject<TurnEnv> {
       await this.scheduleAlarm(room);
       return;
     }
+    if (message.type === 'profile-update') {
+      const nextName = message.name?.trim().slice(0, 24);
+      this.attach(socket, {
+        ...peer,
+        name: nextName || peer.name || (host ? 'Host' : 'Guest'),
+        avatarId: message.avatarId,
+      });
+      await this.broadcastRoomState(room);
+      return;
+    }
+    if (message.type === 'chat-send') {
+      await this.handleChatSend(socket, room, peer, message);
+      return;
+    }
+    if (
+      message.type === 'queue-add' ||
+      message.type === 'queue-remove' ||
+      message.type === 'queue-play' ||
+      message.type === 'queue-next' ||
+      message.type === 'queue-clear'
+    ) {
+      await this.handleQueueMessage(room, peer, message);
+      return;
+    }
+    if (message.type === 'playback-command') {
+      await this.handlePlaybackCommand(peer, message);
+      return;
+    }
     if (host && message.type === 'room-update') {
+      const wasLive = room.live;
       room.live = message.live;
       room.locked = message.locked;
       room.askFirst = message.askFirst;
@@ -412,6 +489,11 @@ export class Room extends DurableObject<TurnEnv> {
       room.privateMode = message.privateMode;
       await this.saveRoom(room);
       await this.broadcastRoomState(room);
+      if (message.live && !wasLive) {
+        await this.switchPlaybackToScreen(peer.name ?? 'Host');
+      } else if (!message.live && wasLive) {
+        await this.restorePlaybackAfterScreen(peer.name ?? 'Host');
+      }
       return;
     }
     if (host && message.type === 'join-decision') {
@@ -437,16 +519,39 @@ export class Room extends DurableObject<TurnEnv> {
         allowed: message.allow,
       });
       if (message.allow) {
+        const [chatHistory, queue, playback] = await Promise.all([
+          this.getChat(),
+          this.getQueue(),
+          this.getPlayback(),
+        ]);
         this.send(viewer.socket, {
           v: PROTOCOL_VERSION,
           type: 'room-state',
           roomState: await this.roomState(room),
         });
+        this.send(viewer.socket, {
+          v: PROTOCOL_VERSION,
+          type: 'queue-state',
+          queue,
+        });
+        this.send(viewer.socket, {
+          v: PROTOCOL_VERSION,
+          type: 'playback-state',
+          playback,
+        });
+        for (const entry of chatHistory) {
+          this.send(viewer.socket, {
+            v: PROTOCOL_VERSION,
+            type: 'chat-message',
+            message: entry,
+          });
+        }
         this.send(socket, {
           v: PROTOCOL_VERSION,
           type: 'viewer-joined',
           viewerId: message.viewerId,
           name: viewer.attachment.name ?? 'Guest',
+          avatarId: viewer.attachment.avatarId,
         });
       } else {
         this.send(viewer.socket, {
@@ -566,10 +671,478 @@ export class Room extends DurableObject<TurnEnv> {
         });
         this.close(item, 4000, 'Room closed.');
       }
+      await this.cleanupEphemeralStorage();
       return;
     }
 
     await this.reject(socket, 'bad_message');
+  }
+
+  private async cleanupEphemeralStorage(): Promise<void> {
+    const kickedTokens = await this.ctx.storage.list({ prefix: 'kicked:' });
+    const viewerTokens = await this.ctx.storage.list({ prefix: 'viewer:' });
+    const toDelete = [
+      CHAT_KEY,
+      QUEUE_KEY,
+      PLAYBACK_KEY,
+      ...kickedTokens.keys(),
+      ...viewerTokens.keys(),
+    ];
+    if (toDelete.length > 0) await this.ctx.storage.delete(toDelete);
+  }
+
+  private async handleChatSend(
+    socket: WebSocket,
+    room: RoomRecord,
+    peer: PeerAttachment,
+    message: Extract<ClientMessage, { type: 'chat-send' }>,
+  ): Promise<void> {
+    const now = Date.now();
+    const windowStart = peer.chatWindowStart ?? now;
+    const withinWindow = now - windowStart < CHAT_WINDOW_MS;
+    const count = withinWindow ? (peer.chatWindowCount ?? 0) + 1 : 1;
+    if (count > CHAT_MAX_IN_WINDOW) {
+      this.send(socket, {
+        v: PROTOCOL_VERSION,
+        type: 'error',
+        code: 'rate_limited',
+      });
+      return;
+    }
+    this.attach(socket, {
+      ...peer,
+      chatWindowStart: withinWindow ? windowStart : now,
+      chatWindowCount: count,
+    });
+
+    const history = await this.getChat();
+    const senderId = peer.viewerId ?? 'host';
+    if (
+      history.some(
+        (entry) =>
+          entry.senderId === senderId &&
+          entry.clientMessageId === message.clientMessageId,
+      )
+    ) {
+      return;
+    }
+    const seq = (room.chatSeq ?? 0) + 1;
+    room.chatSeq = seq;
+    await this.saveRoom(room);
+
+    const chatMessage: ChatMessage = {
+      seq,
+      id: `msg_${randomToken(8)}`,
+      clientMessageId: message.clientMessageId,
+      senderId,
+      senderRole: peer.role === 'host' ? 'host' : 'viewer',
+      displayName: peer.name ?? (peer.role === 'host' ? 'Host' : 'Guest'),
+      avatarId: peer.avatarId ?? (peer.role === 'host' ? 'spark' : 'wave'),
+      text: message.text,
+      serverTime: now,
+    };
+    const nextHistory = [...history, chatMessage].slice(-MAX_CHAT_HISTORY);
+    await this.ctx.storage.put(CHAT_KEY, nextHistory);
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'chat-message',
+      message: chatMessage,
+    });
+  }
+
+  private async handleQueueMessage(
+    room: RoomRecord,
+    peer: PeerAttachment,
+    message: Extract<
+      ClientMessage,
+      {
+        type:
+          | 'queue-add'
+          | 'queue-remove'
+          | 'queue-play'
+          | 'queue-next'
+          | 'queue-clear';
+      }
+    >,
+  ): Promise<void> {
+    const queue = await this.getQueue();
+    const playback = await this.getPlayback();
+    const now = Date.now();
+    const actorName = peer.name ?? (peer.role === 'host' ? 'Host' : 'Guest');
+    const actorAvatar: AvatarId =
+      peer.avatarId ?? (peer.role === 'host' ? 'spark' : 'wave');
+
+    if (message.type === 'queue-add') {
+      if (queue.items.length >= MAX_QUEUE_ITEMS) return;
+      const item: QueueItem = {
+        id: `q_${randomToken(8)}`,
+        kind: 'youtube',
+        videoId: message.videoId,
+        title: message.title,
+        channel: message.channel?.trim() || 'YouTube',
+        durationSeconds: message.durationSeconds,
+        thumbnailUrl: sanitizeYouTubeThumbnailUrl(message.thumbnailUrl),
+        addedById: peer.viewerId ?? 'host',
+        addedByName: actorName,
+        addedByAvatarId: actorAvatar,
+        addedAt: now,
+      };
+      const items = [...queue.items, item];
+      const shouldPlay =
+        Boolean(message.playNow) || (queue.currentIndex === -1 && !room.live);
+      const nextIndex = shouldPlay ? items.length - 1 : queue.currentIndex;
+      const nextQueue: QueueState = {
+        seq: queue.seq + 1,
+        currentIndex: nextIndex,
+        items,
+      };
+      await this.ctx.storage.put(QUEUE_KEY, nextQueue);
+      this.broadcastApproved({
+        v: PROTOCOL_VERSION,
+        type: 'queue-state',
+        queue: nextQueue,
+      });
+      if (shouldPlay && !room.live) {
+        const nextPlayback: PlaybackState = {
+          seq: playback.seq + 1,
+          mediaKind: 'youtube',
+          mediaId: item.videoId,
+          title: item.title,
+          channel: item.channel,
+          paused: false,
+          position: 0,
+          rate: 1,
+          serverTime: now,
+          updatedBy: actorName,
+        };
+        await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+        this.broadcastApproved({
+          v: PROTOCOL_VERSION,
+          type: 'playback-state',
+          playback: nextPlayback,
+        });
+      }
+      return;
+    }
+
+    if (message.type === 'queue-play') {
+      const index = queue.items.findIndex((item) => item.id === message.itemId);
+      if (index === -1) return;
+      const item = queue.items[index];
+      const nextQueue: QueueState = {
+        ...queue,
+        seq: queue.seq + 1,
+        currentIndex: index,
+      };
+      await this.ctx.storage.put(QUEUE_KEY, nextQueue);
+      this.broadcastApproved({
+        v: PROTOCOL_VERSION,
+        type: 'queue-state',
+        queue: nextQueue,
+      });
+      if (!room.live) {
+        const nextPlayback: PlaybackState = {
+          seq: playback.seq + 1,
+          mediaKind: 'youtube',
+          mediaId: item.videoId,
+          title: item.title,
+          channel: item.channel,
+          paused: false,
+          position: 0,
+          rate: 1,
+          serverTime: now,
+          updatedBy: actorName,
+        };
+        await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+        this.broadcastApproved({
+          v: PROTOCOL_VERSION,
+          type: 'playback-state',
+          playback: nextPlayback,
+        });
+      }
+      return;
+    }
+
+    if (message.type === 'queue-next') {
+      const activeItem =
+        queue.currentIndex >= 0 ? queue.items[queue.currentIndex] : undefined;
+      if (
+        message.expectedItemId &&
+        activeItem &&
+        activeItem.id !== message.expectedItemId
+      ) {
+        return;
+      }
+      await this.advanceQueue(room, queue, playback, actorName, now);
+      return;
+    }
+
+    if (message.type === 'queue-remove') {
+      const index = queue.items.findIndex((item) => item.id === message.itemId);
+      if (index === -1) return;
+      const items = queue.items.filter((item) => item.id !== message.itemId);
+      let currentIndex = queue.currentIndex;
+      let activeChanged = false;
+      if (items.length === 0) {
+        currentIndex = -1;
+        activeChanged = queue.currentIndex !== -1;
+      } else if (index < queue.currentIndex) {
+        currentIndex = queue.currentIndex - 1;
+      } else if (index === queue.currentIndex) {
+        currentIndex = index < items.length ? index : -1;
+        activeChanged = true;
+      }
+      const nextQueue: QueueState = {
+        seq: queue.seq + 1,
+        currentIndex,
+        items,
+      };
+      await this.ctx.storage.put(QUEUE_KEY, nextQueue);
+      this.broadcastApproved({
+        v: PROTOCOL_VERSION,
+        type: 'queue-state',
+        queue: nextQueue,
+      });
+      if (activeChanged && !room.live) {
+        const nextItem =
+          currentIndex >= 0 ? nextQueue.items[currentIndex] : undefined;
+        const nextPlayback: PlaybackState = nextItem
+          ? {
+              seq: playback.seq + 1,
+              mediaKind: 'youtube',
+              mediaId: nextItem.videoId,
+              title: nextItem.title,
+              channel: nextItem.channel,
+              paused: false,
+              position: 0,
+              rate: 1,
+              serverTime: now,
+              updatedBy: actorName,
+            }
+          : {
+              seq: playback.seq + 1,
+              mediaKind: 'none',
+              mediaId: null,
+              title: null,
+              channel: null,
+              paused: true,
+              position: 0,
+              rate: 1,
+              serverTime: now,
+              updatedBy: actorName,
+            };
+        await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+        this.broadcastApproved({
+          v: PROTOCOL_VERSION,
+          type: 'playback-state',
+          playback: nextPlayback,
+        });
+      }
+      return;
+    }
+
+    if (message.type === 'queue-clear') {
+      const nextQueue: QueueState = {
+        seq: queue.seq + 1,
+        currentIndex: -1,
+        items: [],
+      };
+      await this.ctx.storage.put(QUEUE_KEY, nextQueue);
+      this.broadcastApproved({
+        v: PROTOCOL_VERSION,
+        type: 'queue-state',
+        queue: nextQueue,
+      });
+      if (!room.live && playback.mediaKind === 'youtube') {
+        const nextPlayback: PlaybackState = {
+          seq: playback.seq + 1,
+          mediaKind: 'none',
+          mediaId: null,
+          title: null,
+          channel: null,
+          paused: true,
+          position: 0,
+          rate: 1,
+          serverTime: now,
+          updatedBy: actorName,
+        };
+        await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+        this.broadcastApproved({
+          v: PROTOCOL_VERSION,
+          type: 'playback-state',
+          playback: nextPlayback,
+        });
+      }
+    }
+  }
+
+  private async advanceQueue(
+    room: RoomRecord,
+    queue: QueueState,
+    playback: PlaybackState,
+    actorName: string,
+    now: number,
+  ): Promise<void> {
+    const nextIndex =
+      queue.currentIndex + 1 < queue.items.length ? queue.currentIndex + 1 : -1;
+    const nextQueue: QueueState = {
+      ...queue,
+      seq: queue.seq + 1,
+      currentIndex: nextIndex,
+    };
+    await this.ctx.storage.put(QUEUE_KEY, nextQueue);
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'queue-state',
+      queue: nextQueue,
+    });
+    if (!room.live) {
+      const item = nextIndex >= 0 ? nextQueue.items[nextIndex] : undefined;
+      const nextPlayback: PlaybackState = item
+        ? {
+            seq: playback.seq + 1,
+            mediaKind: 'youtube',
+            mediaId: item.videoId,
+            title: item.title,
+            channel: item.channel,
+            paused: false,
+            position: 0,
+            rate: 1,
+            serverTime: now,
+            updatedBy: actorName,
+          }
+        : {
+            seq: playback.seq + 1,
+            mediaKind: 'none',
+            mediaId: null,
+            title: null,
+            channel: null,
+            paused: true,
+            position: 0,
+            rate: 1,
+            serverTime: now,
+            updatedBy: actorName,
+          };
+      await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+      this.broadcastApproved({
+        v: PROTOCOL_VERSION,
+        type: 'playback-state',
+        playback: nextPlayback,
+      });
+    }
+  }
+
+  private async handlePlaybackCommand(
+    peer: PeerAttachment,
+    message: Extract<ClientMessage, { type: 'playback-command' }>,
+  ): Promise<void> {
+    const room = await this.getRoom();
+    if (!room) return;
+    const playback = await this.getPlayback();
+    if (
+      playback.mediaKind !== 'youtube' ||
+      message.mediaId !== playback.mediaId
+    ) {
+      return;
+    }
+    const now = Date.now();
+    const actorName = peer.name ?? (peer.role === 'host' ? 'Host' : 'Guest');
+    if (message.command === 'ended') {
+      const queue = await this.getQueue();
+      await this.advanceQueue(room, queue, playback, actorName, now);
+      return;
+    }
+    const elapsed = playback.paused
+      ? 0
+      : Math.max(0, ((now - playback.serverTime) / 1000) * playback.rate);
+    const estimated = Math.min(86_400, playback.position + elapsed);
+
+    const nextPlayback: PlaybackState = {
+      ...playback,
+      seq: playback.seq + 1,
+      serverTime: now,
+      updatedBy: actorName,
+      paused:
+        message.command === 'pause'
+          ? true
+          : message.command === 'play'
+            ? false
+            : playback.paused,
+      position: message.position ?? estimated,
+      rate:
+        message.command === 'rate'
+          ? (message.rate ?? playback.rate)
+          : playback.rate,
+    };
+    await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'playback-state',
+      playback: nextPlayback,
+    });
+  }
+
+  private async switchPlaybackToScreen(hostName: string): Promise<void> {
+    const playback = await this.getPlayback();
+    const nextPlayback: PlaybackState = {
+      seq: playback.seq + 1,
+      mediaKind: 'screen',
+      mediaId: null,
+      title: 'Live Screen Share',
+      channel: hostName,
+      paused: false,
+      position: 0,
+      rate: 1,
+      serverTime: Date.now(),
+      updatedBy: hostName,
+    };
+    await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'playback-state',
+      playback: nextPlayback,
+    });
+  }
+
+  private async restorePlaybackAfterScreen(hostName: string): Promise<void> {
+    const [queue, playback] = await Promise.all([
+      this.getQueue(),
+      this.getPlayback(),
+    ]);
+    if (playback.mediaKind !== 'screen') return;
+    const item =
+      queue.currentIndex >= 0 ? queue.items[queue.currentIndex] : undefined;
+    const nextPlayback: PlaybackState = item
+      ? {
+          seq: playback.seq + 1,
+          mediaKind: 'youtube',
+          mediaId: item.videoId,
+          title: item.title,
+          channel: item.channel,
+          paused: true,
+          position: 0,
+          rate: 1,
+          serverTime: Date.now(),
+          updatedBy: hostName,
+        }
+      : {
+          seq: playback.seq + 1,
+          mediaKind: 'none',
+          mediaId: null,
+          title: null,
+          channel: null,
+          paused: true,
+          position: 0,
+          rate: 1,
+          serverTime: Date.now(),
+          updatedBy: hostName,
+        };
+    await this.ctx.storage.put(PLAYBACK_KEY, nextPlayback);
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'playback-state',
+      playback: nextPlayback,
+    });
   }
 
   private async handleDisconnect(socket: WebSocket): Promise<void> {
@@ -647,6 +1220,23 @@ export class Room extends DurableObject<TurnEnv> {
 
   private async roomState(room: RoomRecord): Promise<RoomState> {
     const peers = this.getPeers();
+    const participants: Participant[] = peers.flatMap(({ attachment }) => {
+      if (!attachment.authenticated || !attachment.role) return [];
+      if (attachment.role === 'viewer' && attachment.approved === false)
+        return [];
+      return [
+        {
+          id: attachment.viewerId ?? 'host',
+          role: attachment.role,
+          name:
+            attachment.name ?? (attachment.role === 'host' ? 'Host' : 'Guest'),
+          avatarId:
+            attachment.avatarId ??
+            (attachment.role === 'host' ? 'spark' : 'wave'),
+          approved: attachment.role === 'host' || Boolean(attachment.approved),
+        },
+      ];
+    });
     return {
       live: room.live,
       hostOnline: peers.some((peer) => peer.attachment.role === 'host'),
@@ -654,14 +1244,66 @@ export class Room extends DurableObject<TurnEnv> {
         .length,
       locked: room.locked,
       privateMode: room.privateMode,
+      askFirst: room.askFirst,
+      participants,
     };
   }
 
   private async broadcastRoomState(room: RoomRecord): Promise<void> {
     const roomState = await this.roomState(room);
-    for (const socket of this.ctx.getWebSockets()) {
-      this.send(socket, { v: PROTOCOL_VERSION, type: 'room-state', roomState });
+    this.broadcastApproved({
+      v: PROTOCOL_VERSION,
+      type: 'room-state',
+      roomState,
+    });
+  }
+
+  private broadcastApproved(message: ServerMessage): void {
+    for (const peer of this.getPeers()) {
+      if (!peer.attachment.authenticated) continue;
+      if (
+        peer.attachment.role === 'viewer' &&
+        peer.attachment.approved === false
+      )
+        continue;
+      this.send(peer.socket, message);
     }
+  }
+
+  private async getChat(): Promise<ChatMessage[]> {
+    return (await this.ctx.storage.get<ChatMessage[]>(CHAT_KEY)) ?? [];
+  }
+
+  private emptyQueue(): QueueState {
+    return { seq: 0, currentIndex: -1, items: [] };
+  }
+
+  private async getQueue(): Promise<QueueState> {
+    return (
+      (await this.ctx.storage.get<QueueState>(QUEUE_KEY)) ?? this.emptyQueue()
+    );
+  }
+
+  private emptyPlayback(): PlaybackState {
+    return {
+      seq: 0,
+      mediaKind: 'none',
+      mediaId: null,
+      title: null,
+      channel: null,
+      paused: true,
+      position: 0,
+      rate: 1,
+      serverTime: 0,
+      updatedBy: '',
+    };
+  }
+
+  private async getPlayback(): Promise<PlaybackState> {
+    return (
+      (await this.ctx.storage.get<PlaybackState>(PLAYBACK_KEY)) ??
+      this.emptyPlayback()
+    );
   }
 
   private async getRoom(): Promise<RoomRecord | undefined> {

@@ -469,4 +469,155 @@ describe('signal worker', () => {
     });
     expect((await socketClosed).code).toBe(4005);
   });
+
+  it('routes ephemeral chat, collaborative queue, synced playback, and cleans up on close', async () => {
+    const code = '89AB23';
+    const hostKey = 'q'.repeat(32);
+    const stub = bindings.ROOMS.get(bindings.ROOMS.idFromName(code));
+    const initialize = await stub.fetch('https://relay.internal/initialize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60 * 60 * 1_000,
+        hostKeyHash: await sha256Hex(hostKey),
+      }),
+    });
+    expect(initialize.status).toBe(201);
+
+    const host = await openRoomSocket(stub);
+    const hostWelcomePromise = nextSocketMessage(host);
+    host.send(
+      JSON.stringify({
+        v: 1,
+        type: 'hello',
+        role: 'host',
+        hostKey,
+        name: 'Host',
+        avatarId: 'spark',
+      }),
+    );
+    await hostWelcomePromise;
+    const updatePromise = nextSocketMessageOfType(host, 'room-state');
+    host.send(
+      JSON.stringify({
+        v: 1,
+        type: 'room-update',
+        live: false,
+        locked: false,
+        askFirst: false,
+        maxViewers: 6,
+        privateMode: false,
+      }),
+    );
+    await updatePromise;
+
+    const viewer = await openRoomSocket(stub);
+    const viewerWelcomePromise = nextSocketMessage(viewer);
+    viewer.send(
+      JSON.stringify({
+        v: 1,
+        type: 'hello',
+        role: 'viewer',
+        name: 'Ana',
+        avatarId: 'luna',
+      }),
+    );
+    const viewerWelcome = await viewerWelcomePromise;
+    expect(viewerWelcome.type).toBe('welcome');
+
+    const hostChatPromise = nextSocketMessageOfType(host, 'chat-message');
+    const viewerChatPromise = nextSocketMessageOfType(viewer, 'chat-message');
+    viewer.send(
+      JSON.stringify({
+        v: 1,
+        type: 'chat-send',
+        clientMessageId: 'cmsg_1',
+        text: 'Hola sala',
+      }),
+    );
+    const hostChat = (await hostChatPromise).message as Record<string, unknown>;
+    const viewerChat = (await viewerChatPromise).message as Record<
+      string,
+      unknown
+    >;
+    expect(hostChat.seq).toBe(1);
+    expect(hostChat.displayName).toBe('Ana');
+    expect(hostChat.avatarId).toBe('luna');
+    expect(viewerChat.text).toBe('Hola sala');
+
+    const queuePromise = nextSocketMessageOfType(host, 'queue-state');
+    const playbackPromise = nextSocketMessageOfType(host, 'playback-state');
+    viewer.send(
+      JSON.stringify({
+        v: 1,
+        type: 'queue-add',
+        videoId: 'dQw4w9WgXcQ',
+        title: 'First Clip',
+        channel: 'Test Channel',
+        durationSeconds: 32,
+      }),
+    );
+    const queueState = (await queuePromise).queue as {
+      currentIndex: number;
+      items: Array<{ id: string; videoId: string }>;
+    };
+    expect(queueState.currentIndex).toBe(0);
+    expect(queueState.items).toHaveLength(1);
+    expect((await playbackPromise).playback).toMatchObject({
+      mediaKind: 'youtube',
+      mediaId: 'dQw4w9WgXcQ',
+      paused: false,
+    });
+
+    const pausePromise = nextSocketMessageOfType(viewer, 'playback-state');
+    viewer.send(
+      JSON.stringify({
+        v: 1,
+        type: 'playback-command',
+        command: 'pause',
+        mediaId: 'dQw4w9WgXcQ',
+        position: 12.5,
+      }),
+    );
+    expect((await pausePromise).playback).toMatchObject({
+      paused: true,
+      position: 12.5,
+    });
+
+    const endPromise = nextSocketMessageOfType(viewer, 'error');
+    host.send(JSON.stringify({ v: 1, type: 'end-room' }));
+    expect(await endPromise).toMatchObject({ code: 'room_closed' });
+
+    await runInDurableObject<Room>(stub, async (_instance, state) => {
+      expect(await state.storage.get('chat')).toBeUndefined();
+      expect(await state.storage.get('queue')).toBeUndefined();
+      expect(await state.storage.get('playback')).toBeUndefined();
+    });
+    host.close();
+    viewer.close();
+  });
+
+  it('gates YouTube helper endpoints by origin and validates video URLs', async () => {
+    const blocked = await worker.default.fetch(
+      'https://relay-signal.test/api/youtube/feed',
+    );
+    expect(blocked.status).toBe(403);
+
+    const unconfiguredFeed = await worker.default.fetch(
+      'https://relay-signal.test/api/youtube/feed?category=music',
+      { headers: { Origin: pagesOrigin } },
+    );
+    expect(unconfiguredFeed.status).toBe(200);
+    expect(await unconfiguredFeed.json()).toEqual({
+      configured: false,
+      items: [],
+    });
+
+    const badResolve = await worker.default.fetch(
+      'https://relay-signal.test/api/youtube/resolve?url=https://evil.example/watch?v=dQw4w9WgXcQ',
+      { headers: { Origin: pagesOrigin } },
+    );
+    expect(badResolve.status).toBe(400);
+  });
 });

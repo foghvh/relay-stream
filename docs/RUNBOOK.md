@@ -34,12 +34,13 @@ npm exec --workspace @relay/signal -- wrangler login
 npm exec --workspace @relay/signal -- wrangler whoami
 ```
 
-Enter the Host PIN using Wrangler's interactive prompt. The TURN commands are optional and only needed for Private mode. Do not put secret values in command arguments:
+Enter the Host PIN using Wrangler's interactive prompt. The TURN commands are optional and only needed for Private mode. `YOUTUBE_API_KEY` is optional and unlocks the in-room YouTube home feed and keyword search (pasting YouTube URLs/IDs works without it via oEmbed). Do not put secret values in command arguments:
 
 ```powershell
 npm exec --workspace @relay/signal -- wrangler secret put HOST_PIN
 npm exec --workspace @relay/signal -- wrangler secret put TURN_KEY_ID
 npm exec --workspace @relay/signal -- wrangler secret put TURN_KEY_API_TOKEN
+npm exec --workspace @relay/signal -- wrangler secret put YOUTUBE_API_KEY
 ```
 
 Then deploy with:

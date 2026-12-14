@@ -12,6 +12,11 @@ import {
   timingSafeTextEqual,
 } from './limits';
 import { Room } from './room';
+import {
+  fetchYouTubeFeed,
+  resolveYouTubeVideo,
+  searchYouTubeVideos,
+} from './youtube';
 
 const app = new Hono<{ Bindings: WorkerEnv }>();
 const CreateRoomSchema = z.object({ pin: z.string().min(8).max(128) });
@@ -118,6 +123,54 @@ app.get('/api/rooms/:code/ws', async (context) => {
   if (!isRoomCode(code)) return genericMissingRoomResponse();
   const roomId = context.env.ROOMS.idFromName(code);
   return context.env.ROOMS.get(roomId).fetch(context.req.raw);
+});
+
+app.get('/api/youtube/feed', async (context) => {
+  if (
+    !isAllowedOrigin(
+      context.req.header('Origin') ?? null,
+      context.env.ALLOWED_ORIGINS,
+    )
+  ) {
+    return context.json({ error: 'origin_not_allowed' }, 403);
+  }
+  const category = context.req.query('category') ?? 'all';
+  const result = await fetchYouTubeFeed(category, context.env.YOUTUBE_API_KEY);
+  return context.json(result);
+});
+
+app.get('/api/youtube/search', async (context) => {
+  if (
+    !isAllowedOrigin(
+      context.req.header('Origin') ?? null,
+      context.env.ALLOWED_ORIGINS,
+    )
+  ) {
+    return context.json({ error: 'origin_not_allowed' }, 403);
+  }
+  const limit = await context.env.JOIN_LIMITER.limit({
+    key: getRateLimitKey(context.req.raw),
+  });
+  if (!limit.success) return context.json({ error: 'rate_limited' }, 429);
+
+  const q = context.req.query('q') ?? '';
+  const result = await searchYouTubeVideos(q, context.env.YOUTUBE_API_KEY);
+  return context.json(result);
+});
+
+app.get('/api/youtube/resolve', async (context) => {
+  if (
+    !isAllowedOrigin(
+      context.req.header('Origin') ?? null,
+      context.env.ALLOWED_ORIGINS,
+    )
+  ) {
+    return context.json({ error: 'origin_not_allowed' }, 403);
+  }
+  const input = context.req.query('url') ?? '';
+  const item = await resolveYouTubeVideo(input, context.env.YOUTUBE_API_KEY);
+  if (!item) return context.json({ error: 'bad_video_url' }, 400);
+  return context.json({ item });
 });
 
 app.notFound((context) => context.json({ error: 'not_found' }, 404));

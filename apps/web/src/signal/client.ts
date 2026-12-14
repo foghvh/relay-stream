@@ -1,4 +1,5 @@
 import {
+  type AvatarId,
   type ClientMessage,
   ClientMessageSchema,
   normalizeRoomCode,
@@ -12,6 +13,7 @@ export type SignalHello = {
   role: SignalRole;
   hostKey?: string;
   name?: string;
+  avatarId?: AvatarId;
   viewerToken?: string;
 };
 

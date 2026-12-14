@@ -29,5 +29,8 @@ Values below describe the implementation currently in the repository. Change the
 | Room join attempts          | 24 per 60 seconds (Cloudflare approximate per-location limit) | `apps/signal/wrangler.jsonc` (`JOIN_LIMITER`)                                             |
 | WebSocket message size      |                                                        64 KiB | `packages/shared/src/index.ts` (`MAX_MESSAGE_BYTES`)                                      |
 | Room creation request size  |                                                         4 KiB | `apps/signal/src/index.ts` (`MAX_REQUEST_BYTES`)                                          |
+| Chat message limit          |                                    500 chars, 50-msg history  | `packages/shared/src/index.ts` (`MAX_CHAT_LENGTH`, `MAX_CHAT_HISTORY`)                    |
+| Shared YouTube queue limit  |                                                      50 items | `packages/shared/src/index.ts` (`MAX_QUEUE_ITEMS`)                                        |
+| Guest profile local storage |               `relay:guest-profile:v1:<CODE>` (10 SVG presets) | `apps/web/src/features/profile/avatars.tsx`                                               |
 
-Secrets are configured separately from these values. Set `HOST_PIN`, `TURN_KEY_ID`, and `TURN_KEY_API_TOKEN` with the interactive Wrangler commands in `docs/RUNBOOK.md`; never commit them or put them in Pages build variables.
+Secrets are configured separately from these values. Set `HOST_PIN`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, and optionally `YOUTUBE_API_KEY` with the interactive Wrangler commands in `docs/RUNBOOK.md`; never commit them or put them in Pages build variables.

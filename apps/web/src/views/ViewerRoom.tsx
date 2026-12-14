@@ -1,15 +1,22 @@
 import {
+  type AvatarId,
   type ClientMessage,
-  type IceServer,
   isRoomCode,
   normalizeRoomCode,
   type ServerMessage,
 } from '@relay/shared';
-import { ArrowLeft, Expand, RefreshCw, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appConfig } from '../config/app.config';
 import { copy } from '../copy/en';
-import { hasTurnServer } from '../rtc/ice';
+import {
+  AvatarPicker,
+  clearGuestProfile,
+  loadGuestProfile,
+  saveGuestProfile,
+} from '../features/profile/avatars';
+import { RoomWorkspace } from '../features/room/RoomWorkspace';
+import { useRoomCollaboration } from '../features/room/useRoomCollaboration';
 import { RtcViewer } from '../rtc/RtcViewer';
 import { SignalClient, SignalError } from '../signal/client';
 
@@ -20,7 +27,7 @@ type ViewerRoomProps = {
   initialRoomCode?: string | null;
 };
 
-type RoomStage = 'join' | 'waiting' | 'watch';
+type RoomStageMode = 'join' | 'waiting' | 'watch';
 
 export function ViewerRoom({
   onBack,
@@ -28,48 +35,76 @@ export function ViewerRoom({
   onStageModeChange,
   initialRoomCode,
 }: ViewerRoomProps) {
-  const [stage, setStage] = useState<RoomStage>('join');
-  const [code, setCode] = useState('');
-  const [name, setName] = useState(
-    localStorage.getItem('relay:viewerName') ?? '',
-  );
+  const initialProfile = loadGuestProfile(initialRoomCode ?? '');
+  const [stage, setStage] = useState<RoomStageMode>('join');
+  const [code, setCode] = useState(() => initialRoomCode ?? '');
+  const [name, setName] = useState(initialProfile.displayName);
+  const [avatarId, setAvatarId] = useState<AvatarId>(initialProfile.avatarId);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [connected, setConnected] = useState(false);
-  const [muted, setMuted] = useState(true);
   const [dataSaver, setDataSaver] = useState(false);
-  const [iceServers, setIceServers] = useState<IceServer[]>([]);
-  const [privateMode, setPrivateMode] = useState(true);
+  const [myId, setMyId] = useState('viewer');
+
   const signalRef = useRef<SignalClient | null>(null);
   const rtcRef = useRef<RtcViewer | null>(null);
   const roomCodeRef = useRef('');
   const inviteJoinedRef = useRef(false);
   const joinRoomRef = useRef<
-    ((roomCode: string, viewerName: string) => Promise<void>) | null
+    | ((
+        roomCode: string,
+        viewerName: string,
+        viewerAvatar: AvatarId,
+      ) => Promise<void>)
+    | null
   >(null);
-  const roomContainerRef = useRef<HTMLElement | null>(null);
+
+  const sendSignal = useCallback((message: ClientMessage) => {
+    signalRef.current?.send(message);
+  }, []);
+
+  const {
+    roomState,
+    queue,
+    playback,
+    messages,
+    handleCollaborationMessage,
+    resetCollaboration,
+    sendChat,
+    addToQueue,
+    playQueueItem,
+    removeQueueItem,
+    skipNext,
+    clearQueue,
+    sendPlaybackCommand,
+    sendProfileUpdate,
+  } = useRoomCollaboration(sendSignal);
 
   useEffect(() => {
-    onStageModeChange(stage === 'watch' ? 'viewer' : 'background');
-  }, [onStageModeChange, stage]);
+    onStageModeChange(
+      stage === 'watch' && playback.mediaKind === 'screen'
+        ? 'viewer'
+        : 'background',
+    );
+  }, [onStageModeChange, playback.mediaKind, stage]);
 
   const showStream = useCallback(
     (stream: MediaStream) => {
       if (!stageRef.current) return;
       stageRef.current.srcObject = stream;
-      stageRef.current.muted = muted;
+      stageRef.current.muted = true;
       void stageRef.current
         .play()
         .catch(() => setStatus(copy.viewerRoom.tapToPlay));
       setStage('watch');
     },
-    [muted, stageRef],
+    [stageRef],
   );
 
   function handleServerMessage(message: ServerMessage) {
+    handleCollaborationMessage(message);
     if (message.type === 'welcome') {
-      setIceServers(message.iceServers);
-      setPrivateMode(message.roomState.privateMode);
+      setMyId(message.viewerId);
       const token = message.viewerToken;
       if (token) {
         sessionStorage.setItem(
@@ -92,6 +127,12 @@ export function ViewerRoom({
           }
         },
       );
+      if (
+        !message.roomState.askFirst ||
+        message.roomState.participants.some((p) => p.id === message.viewerId)
+      ) {
+        setStage('watch');
+      }
       setStatus(
         message.roomState.hostOnline
           ? copy.viewerRoom.waitingForHost
@@ -101,7 +142,10 @@ export function ViewerRoom({
       setStage('waiting');
       setStatus(copy.viewerRoom.waitingApproval);
     } else if (message.type === 'join-decision') {
-      if (message.allowed) setStatus(copy.viewerRoom.connecting);
+      if (message.allowed) {
+        setStage('watch');
+        setStatus(copy.viewerRoom.connecting);
+      }
     } else if (message.type === 'offer') {
       void rtcRef.current
         ?.receiveOffer(message.sdp)
@@ -111,8 +155,13 @@ export function ViewerRoom({
       if (message.from !== 'host')
         void rtcRef.current?.receiveCandidate(message.candidate);
     } else if (message.type === 'room-state') {
-      setPrivateMode(message.roomState.privateMode);
       rtcRef.current?.setPrivateMode(message.roomState.privateMode);
+      setStage((current) =>
+        current === 'waiting' &&
+        message.roomState.participants.some((p) => p.id === myId)
+          ? 'watch'
+          : current,
+      );
       setStatus(
         message.roomState.hostOnline
           ? copy.viewerRoom.waitingForHost
@@ -131,7 +180,11 @@ export function ViewerRoom({
     }
   }
 
-  async function joinRoom(roomCode: string, viewerName: string) {
+  async function joinRoom(
+    roomCode: string,
+    viewerName: string,
+    viewerAvatar: AvatarId,
+  ) {
     const normalized = normalizeRoomCode(roomCode);
     if (!isRoomCode(normalized)) {
       setError(copy.errors.bad_code);
@@ -140,22 +193,35 @@ export function ViewerRoom({
     setError('');
     setCode(normalized);
     roomCodeRef.current = normalized;
-    if (viewerName.trim())
-      localStorage.setItem('relay:viewerName', viewerName.trim().slice(0, 24));
+    const saved = saveGuestProfile(normalized, {
+      displayName: viewerName,
+      avatarId: viewerAvatar,
+    });
+    if (saved.displayName) {
+      localStorage.setItem('relay:viewerName', saved.displayName);
+    }
     const viewerToken =
       sessionStorage.getItem(`relay:viewerToken:${normalized}`) ?? undefined;
     const signal = new SignalClient(appConfig.signalUrl, normalized, {
       role: 'viewer',
-      name: viewerName.trim().slice(0, 24) || undefined,
+      name: saved.displayName || undefined,
+      avatarId: saved.avatarId,
       viewerToken,
     });
     signal.onMessage(handleServerMessage);
     signal.onStatus(setConnected);
     signalRef.current = signal;
     try {
-      await signal.connect();
-      setStage('waiting');
-      setStatus(copy.viewerRoom.waitingForStream);
+      const welcome = await signal.connect();
+      const isApproved =
+        !welcome.roomState.askFirst ||
+        welcome.roomState.participants.some((p) => p.id === welcome.viewerId);
+      setStage(isApproved ? 'watch' : 'waiting');
+      setStatus(
+        isApproved
+          ? copy.viewerRoom.waitingForStream
+          : copy.viewerRoom.waitingApproval,
+      );
     } catch (caught) {
       setError(
         caught instanceof SignalError
@@ -173,9 +239,16 @@ export function ViewerRoom({
   useEffect(() => {
     if (!initialRoomCode || inviteJoinedRef.current) return;
     inviteJoinedRef.current = true;
+    const saved = loadGuestProfile(initialRoomCode);
     setCode(initialRoomCode);
-    void joinRoomRef.current?.(initialRoomCode, name);
-  }, [initialRoomCode, name]);
+    setName(saved.displayName);
+    setAvatarId(saved.avatarId);
+    void joinRoomRef.current?.(
+      initialRoomCode,
+      saved.displayName,
+      saved.avatarId,
+    );
+  }, [initialRoomCode]);
 
   useEffect(
     () => () => {
@@ -186,43 +259,20 @@ export function ViewerRoom({
     [stageRef],
   );
 
+  function handleCodeChange(raw: string) {
+    const normalized = normalizeRoomCode(raw);
+    setCode(normalized);
+    if (isRoomCode(normalized)) {
+      const saved = loadGuestProfile(normalized);
+      if (saved.displayName) setName(saved.displayName);
+      setAvatarId(saved.avatarId);
+    }
+  }
+
   const refreshStream = useCallback(() => {
     setStatus(copy.viewerRoom.reconnecting);
     signalRef.current?.send({ v: 1, type: 'refresh' });
   }, []);
-
-  const toggleMute = useCallback(() => {
-    const next = !muted;
-    setMuted(next);
-    if (stageRef.current) stageRef.current.muted = next;
-  }, [muted, stageRef]);
-
-  const toggleFullscreen = useCallback(async () => {
-    const element = roomContainerRef.current ?? stageRef.current;
-    if (!element) return;
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else
-      await element
-        .requestFullscreen()
-        .catch(() => stageRef.current?.requestFullscreen());
-  }, [stageRef]);
-
-  useEffect(() => {
-    if (stage !== 'watch') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
-      )
-        return;
-      const key = event.key.toLowerCase();
-      if (key === 'm') toggleMute();
-      if (key === 'f') void toggleFullscreen();
-      if (key === 'r') refreshStream();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [refreshStream, stage, toggleFullscreen, toggleMute]);
 
   function toggleDataSaver() {
     const next = !dataSaver;
@@ -240,6 +290,7 @@ export function ViewerRoom({
     signalRef.current = null;
     rtcRef.current = null;
     if (stageRef.current) stageRef.current.srcObject = null;
+    resetCollaboration();
     setStage('join');
     setCode('');
     setError('');
@@ -259,7 +310,7 @@ export function ViewerRoom({
           className="stacked-form"
           onSubmit={(event) => {
             event.preventDefault();
-            void joinRoom(code, name);
+            void joinRoom(code, name, avatarId);
           }}
         >
           <label className="field-label" htmlFor="room-code">
@@ -272,7 +323,7 @@ export function ViewerRoom({
             id="room-code"
             inputMode="text"
             maxLength={12}
-            onChange={(event) => setCode(normalizeRoomCode(event.target.value))}
+            onChange={(event) => handleCodeChange(event.target.value)}
             placeholder={copy.viewerJoin.codePlaceholder}
             spellCheck={false}
             value={code}
@@ -290,6 +341,27 @@ export function ViewerRoom({
             placeholder={copy.viewerJoin.namePlaceholder}
             value={name}
           />
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between">
+              <span className="field-label m-0">
+                {copy.viewerJoin.avatarLabel}
+              </span>
+              {isRoomCode(code) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearGuestProfile(code);
+                    setName('');
+                    setAvatarId('wave');
+                  }}
+                  className="text-xs text-zinc-400 underline hover:text-white"
+                >
+                  {copy.viewerJoin.clearProfile}
+                </button>
+              )}
+            </div>
+            <AvatarPicker value={avatarId} onChange={setAvatarId} />
+          </div>
           {error && (
             <p className="form-error" role="alert">
               {error}
@@ -307,87 +379,69 @@ export function ViewerRoom({
     );
   }
 
-  return (
-    <section
-      className="viewer-room"
-      ref={roomContainerRef}
-      aria-label={copy.viewerRoom.title}
-    >
-      <div className="viewer-status" aria-live="polite">
-        <span className={`status-dot${connected ? ' is-on' : ''}`} />
-        <span>
-          {error ||
-            status ||
-            (stage === 'waiting'
-              ? copy.viewerRoom.waitingForStream
-              : copy.viewerRoom.live)}
-        </span>
-        <span className="viewer-code">
-          {code.slice(0, 3)}–{code.slice(3)}
-        </span>
-      </div>
-      {stage === 'waiting' && (
-        <div className="viewer-waiting">
-          <p className="eyebrow">{copy.viewerRoom.eyebrow}</p>
-          <h1>
-            {error ? copy.viewerRoom.cannotJoin : copy.viewerRoom.waitingTitle}
-          </h1>
-          <p>{error || status}</p>
+  if (stage === 'waiting') {
+    return (
+      <section className="panel form-panel" aria-labelledby="waiting-title">
+        <button className="back-button" type="button" onClick={leaveRoom}>
+          <ArrowLeft aria-hidden="true" size={17} /> {copy.common.back}
+        </button>
+        <p className="eyebrow">
+          {copy.viewerRoom.eyebrow} · {code.slice(0, 3)}–{code.slice(3)}
+        </p>
+        <h1 id="waiting-title">
+          {error ? copy.viewerRoom.cannotJoin : copy.viewerRoom.waitingTitle}
+        </h1>
+        <p className="panel-description">{error || status}</p>
+        <div className="mt-6 flex items-center gap-2 text-xs text-zinc-400">
+          <span
+            className={`h-2.5 w-2.5 rounded-full ${
+              connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+            }`}
+          />
+          <span>
+            {connected ? copy.hostRoom.connected : copy.hostRoom.reconnecting}
+          </span>
         </div>
-      )}
-      <div className="viewer-controls">
-        <button
-          className="viewer-control"
-          type="button"
-          onClick={toggleMute}
-          aria-label={muted ? copy.viewerRoom.unmute : copy.viewerRoom.mute}
-        >
-          {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-        </button>
-        <button
-          className="viewer-control"
-          type="button"
-          onClick={toggleDataSaver}
-          aria-pressed={dataSaver}
-        >
-          {dataSaver ? copy.viewerRoom.dataSaverOn : copy.viewerRoom.dataSaver}
-        </button>
-        <button
-          className="viewer-control"
-          type="button"
-          onClick={refreshStream}
-          aria-label={copy.viewerRoom.refresh}
-        >
-          <RefreshCw size={16} />
-        </button>
-        <button
-          className="viewer-control"
-          type="button"
-          onClick={() => void toggleFullscreen()}
-          aria-label={copy.viewerRoom.fullscreen}
-        >
-          <Expand size={16} />
-        </button>
-        <button
-          className="viewer-control viewer-leave"
-          type="button"
-          onClick={leaveRoom}
-        >
-          {copy.viewerRoom.leave}
-        </button>
-      </div>
-      {error && (
-        <button className="viewer-back" type="button" onClick={leaveRoom}>
-          {copy.common.back}
-        </button>
-      )}
-      <span className="sr-only">
-        {privateMode
-          ? hasTurnServer(iceServers)
-            ? copy.viewerRoom.privateConnected
-            : copy.viewerRoom.directFallback
-          : copy.viewerRoom.directConnected}
-      </span>
-    </section>
+      </section>
+    );
+  }
+
+  return (
+    <RoomWorkspace
+      code={code}
+      isHost={false}
+      connected={connected}
+      statusText={status}
+      errorText={error}
+      stageRef={stageRef}
+      roomState={roomState}
+      playback={playback}
+      queue={queue}
+      messages={messages}
+      myId={myId}
+      myName={name || 'Guest'}
+      myAvatarId={avatarId}
+      pendingGuests={[]}
+      dataSaver={dataSaver}
+      onToggleDataSaver={toggleDataSaver}
+      onRefreshStream={refreshStream}
+      onSendChat={sendChat}
+      onAddToQueue={addToQueue}
+      onPlayQueueItem={playQueueItem}
+      onRemoveQueueItem={removeQueueItem}
+      onSkipNext={skipNext}
+      onClearQueue={clearQueue}
+      onPlaybackCommand={sendPlaybackCommand}
+      onUpdateProfile={(nextName, nextAvatar) => {
+        const clean = saveGuestProfile(code, {
+          displayName: nextName,
+          avatarId: nextAvatar,
+        });
+        setName(clean.displayName);
+        setAvatarId(clean.avatarId);
+        sendProfileUpdate(clean.displayName || 'Guest', clean.avatarId);
+      }}
+      onLeaveOrEnd={leaveRoom}
+    />
   );
 }
