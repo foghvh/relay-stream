@@ -35,7 +35,7 @@ Relay vuelve a usar el flujo **P2P WebRTC original**:
 
 Se restauraron al commit `3608711` los archivos del cliente tocados por HLS, incluidos `App.tsx`, `HostRoom.tsx`, CSP, textos y configuración de dependencias. Se retiraron del seguimiento `WhipPublisher.ts` y los archivos de `deploy/mediamtx/`. La dependencia `hls.js` queda removida del manifiesto y lockfile.
 
-El repositorio estaba en `567e6cc` antes del rollback. Rollback, guía y referencias publicados en `main` en el commit `7c6ed58`. Los archivos `auto.crt` y `auto.key` están sin seguimiento y se conservaron; no incluirlos en commits. También sigue presente el binario local descargado de MediaMTX en `deploy/mediamtx/mediamtx.exe`; es un artefacto sin seguimiento, no es necesario para P2P. No subirlo.
+El repositorio estaba en `567e6cc` antes del rollback. Rollback, guía y referencias publicados en `main`. Los archivos `auto.crt` y `auto.key` están sin seguimiento y se conservaron; no incluirlos en commits. También sigue presente el binario local descargado de MediaMTX en `deploy/mediamtx/mediamtx.exe`; es un artefacto sin seguimiento, no es necesario para P2P. No subirlo.
 
 El usuario había logrado que el HLS abriera desde datos móviles, pero Rave no detectó el wrapper. Ese experimento queda cerrado para esta línea de trabajo: no reintroducir HLS, Caddy, DuckDNS, WHIP ni MediaMTX salvo que el usuario lo pida explícitamente. La razón del rollback es volver al transporte conocido P2P y enfocar el proyecto en las funciones de watch party.
 
@@ -324,7 +324,7 @@ El usuario pidió que el próximo agente compare y escoja las mejores referencia
 
 ## 13. Pendientes concretos para el siguiente agente
 
-1. El rollback se publicó a `main` en `7c6ed58`; Pages necesita terminar su build automático antes de reflejarlo en producción.
+1. El rollback se publicó a `main`; Pages necesita terminar su build automático antes de reflejarlo en producción.
 2. Dejar `auto.crt` y `auto.key` sin seguimiento; no incorporarlos al repo. El ejecutable local restante de MediaMTX tampoco debe publicarse.
 3. Leer `skills/animations/` y cada documento/repo adicional que el usuario aporte en `skills/`; no seleccionar referencias antes de compararlas.
 4. Abrir los dos planes originales y convertir objetivos relevantes del plan inicial en historias/aceptación para chat, player, sync y queue, respetando los puntos de seguridad y Fase 0.
