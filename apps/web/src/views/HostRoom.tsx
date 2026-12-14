@@ -18,7 +18,6 @@ import { appConfig } from '../config/app.config';
 import { copy } from '../copy/en';
 import { hasTurnServer } from '../rtc/ice';
 import { RtcHost } from '../rtc/RtcHost';
-import { WhipPublisher } from '../rtc/WhipPublisher';
 import { SignalClient, SignalError } from '../signal/client';
 
 type HostRoomProps = {
@@ -73,22 +72,12 @@ export function HostRoom({
   const [hidden, setHidden] = useState(false);
   const [muted, setMuted] = useState(false);
   const [hasAudio, setHasAudio] = useState(true);
-  const [publishHls, setPublishHls] = useState(false);
-  const [whipBaseUrl, setWhipBaseUrl] = useState(
-    () => localStorage.getItem('relay:whipBaseUrl') ?? 'http://127.0.0.1:8889',
-  );
-  const [hlsBaseUrl, setHlsBaseUrl] = useState(
-    () => localStorage.getItem('relay:hlsBaseUrl') ?? '',
-  );
-  const [hlsUrl, setHlsUrl] = useState('');
-  const [hlsError, setHlsError] = useState('');
   const [guests, setGuests] = useState<Guest[]>([]);
   const [iceServers, setIceServers] = useState<IceServer[]>([]);
   const turnAvailable = hasTurnServer(iceServers);
   const signalRef = useRef<SignalClient | null>(null);
   const rtcRef = useRef<RtcHost | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const whipRef = useRef<WhipPublisher | null>(null);
   const guestIdsRef = useRef(new Set<string>());
   const settingsRef = useRef({ locked, askFirst, privateMode, maxViewers });
   settingsRef.current = { locked, askFirst, privateMode, maxViewers };
@@ -101,7 +90,6 @@ export function HostRoom({
     () => () => {
       signalRef.current?.close();
       rtcRef.current?.close();
-      whipRef.current?.close();
       streamRef.current?.getTracks().forEach((track) => {
         track.stop();
       });
@@ -259,34 +247,6 @@ export function HostRoom({
       sendRoomUpdate(true);
       for (const viewerId of guestIdsRef.current)
         void rtcRef.current.addViewer(viewerId);
-      if (publishHls) {
-        setHlsError('');
-        try {
-          const hlsBase = hlsBaseUrl.trim().replace(/\/$/, '');
-          const parsedHlsBase = new URL(hlsBase);
-          if (parsedHlsBase.protocol !== 'https:') {
-            setHlsError(copy.hostRoom.hlsNeedsHttps);
-            return;
-          }
-          const path = crypto.randomUUID().replaceAll('-', '');
-          whipRef.current = await WhipPublisher.start(
-            whipBaseUrl.trim(),
-            path,
-            stream,
-          );
-          // Route Rave through Relay's own page, which embeds the HLS manifest
-          // as a video element and exposes standard video metadata.
-          const manifestUrl = `${hlsBase}/${path}/index.m3u8`;
-          const ravePage = new URL(window.location.origin);
-          ravePage.searchParams.set('rave-live', manifestUrl);
-          setHlsUrl(ravePage.href);
-          localStorage.setItem('relay:whipBaseUrl', whipBaseUrl.trim());
-          localStorage.setItem('relay:hlsBaseUrl', hlsBase);
-        } catch (caught) {
-          const detail = caught instanceof Error ? ` ${caught.message}` : '';
-          setHlsError(`${copy.hostRoom.hlsPublishFailed}${detail}`);
-        }
-      }
     } catch (caught) {
       void caught;
       setError(copy.errors.capture_failed);
@@ -296,10 +256,6 @@ export function HostRoom({
   function stopSharing() {
     rtcRef.current?.close();
     rtcRef.current = null;
-    whipRef.current?.close();
-    whipRef.current = null;
-    setHlsUrl('');
-    setHlsError('');
     streamRef.current?.getTracks().forEach((track) => {
       track.stop();
     });
@@ -316,7 +272,6 @@ export function HostRoom({
       const videoTrack = nextStream.getVideoTracks()[0];
       if (videoTrack) videoTrack.onended = stopSharing;
       await rtcRef.current?.replaceStream(nextStream);
-      await whipRef.current?.replaceStream(nextStream);
       streamRef.current = nextStream;
       setHasAudio(nextStream.getAudioTracks().length > 0);
       if (stageRef.current) {
@@ -380,12 +335,6 @@ export function HostRoom({
     invite.searchParams.set('code', code);
     await navigator.clipboard.writeText(invite.href);
     setStatus(copy.hostRoom.inviteCopied);
-  }
-
-  async function copyHlsUrl() {
-    if (!hlsUrl) return;
-    await navigator.clipboard.writeText(hlsUrl);
-    setStatus(copy.hostRoom.hlsCopied);
   }
 
   if (screen === 'gate') {
@@ -509,46 +458,6 @@ export function HostRoom({
           </p>
           <label className="check-row">
             <input
-              checked={publishHls}
-              onChange={(event) => setPublishHls(event.target.checked)}
-              type="checkbox"
-            />
-            <span>{copy.hostRoom.publishHls}</span>
-          </label>
-          {publishHls && (
-            <>
-              <p className="field-hint">{copy.hostRoom.hlsHint}</p>
-              <label className="field-label" htmlFor="whip-base-url">
-                {copy.hostRoom.whipUrl}
-              </label>
-              <input
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="text-input"
-                id="whip-base-url"
-                inputMode="url"
-                spellCheck={false}
-                value={whipBaseUrl}
-                onChange={(event) => setWhipBaseUrl(event.target.value)}
-              />
-              <label className="field-label" htmlFor="hls-base-url">
-                {copy.hostRoom.hlsUrl}
-              </label>
-              <input
-                autoCapitalize="none"
-                autoCorrect="off"
-                className="text-input"
-                id="hls-base-url"
-                inputMode="url"
-                placeholder="https://stream.example.com"
-                spellCheck={false}
-                value={hlsBaseUrl}
-                onChange={(event) => setHlsBaseUrl(event.target.value)}
-              />
-            </>
-          )}
-          <label className="check-row">
-            <input
               checked={askFirst}
               onChange={(event) => setAskFirst(event.target.checked)}
               type="checkbox"
@@ -595,10 +504,7 @@ export function HostRoom({
         )}
         <button
           className="submit-button"
-          disabled={
-            (privateMode && !turnAvailable) ||
-            (publishHls && (!whipBaseUrl.trim() || !hlsBaseUrl.trim()))
-          }
+          disabled={privateMode && !turnAvailable}
           type="button"
           onClick={() => void shareScreen()}
         >
@@ -630,24 +536,6 @@ export function HostRoom({
       {!hasAudio && (
         <p className="form-warning" role="status">
           {copy.hostRoom.noAudio}
-        </p>
-      )}
-      {hlsUrl && (
-        <div className="settings-stack">
-          <p className="field-hint">{copy.hostRoom.hlsReady}</p>
-          <input className="text-input" readOnly value={hlsUrl} />
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => void copyHlsUrl()}
-          >
-            <Copy size={16} /> {copy.hostRoom.copyHlsUrl}
-          </button>
-        </div>
-      )}
-      {publishHls && hlsError && (
-        <p className="form-warning" role="status">
-          {hlsError}
         </p>
       )}
       <div className="guest-list" aria-live="polite">

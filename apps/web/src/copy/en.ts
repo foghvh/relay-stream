@@ -42,18 +42,6 @@ export const copy = {
     roomReady: 'Invite your friends.',
     copyCode: 'Copy code',
     copyInvite: 'Copy invite link',
-    publishHls: 'Publish HLS to local MediaMTX',
-    hlsHint:
-      'Start deploy/mediamtx/start-mediamtx.ps1 on this PC. Use its WHIP URL here and a public HTTPS HLS address reachable from Rave.',
-    whipUrl: 'MediaMTX WHIP base URL (this PC)',
-    hlsUrl: 'MediaMTX public HTTPS base URL',
-    hlsReady:
-      'Use this Rave link, not the room invite link. It opens the live video player.',
-    copyHlsUrl: 'Copy Rave link',
-    hlsCopied: 'Rave link copied.',
-    hlsPublishFailed: 'HLS publishing failed. Check MediaMTX and its URLs.',
-    hlsNeedsHttps:
-      'The HLS base must be a public HTTPS address. The 192.168.x.x address only works on your Wi-Fi.',
     copied: 'Room code copied.',
     inviteCopied: 'Invite link copied.',
     connected: 'Signaling connected',

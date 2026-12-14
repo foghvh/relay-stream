@@ -5,8 +5,6 @@ dist/
 .env
 .env.*
 *.log
-deploy/mediamtx/mediamtx.exe
-deploy/mediamtx/unpacked/
 playwright-report/
 test-results/
 coverage/

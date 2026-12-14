@@ -58,9 +58,6 @@ button {
 .stage-test {
   pointer-events: auto;
 }
-.stage-live {
-  pointer-events: auto;
-}
 .stage-host {
   inset: auto 24px 24px auto;
   width: min(32vw, 480px);
